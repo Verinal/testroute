@@ -1,0 +1,4 @@
+# git archive 導出（--pack 壓縮包）排除項
+# .gitattributes 自身不進包；LICENSE 依維護者要求不進內部分發壓縮包（對外正式分發建議移除此行保留授權條款）
+.gitattributes export-ignore
+LICENSE export-ignore
