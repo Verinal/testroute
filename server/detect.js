@@ -1,4 +1,4 @@
-// 项目地图扫描：给 LLM 规划路线用的压缩摘要（不回传源码内容，控制上下文预算）。
+// 專案地圖掃描：給 LLM 規劃路線用的壓縮摘要（不回傳原始碼內容，控制上下文預算）。
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -24,7 +24,7 @@ export function looksLikeTestFile(relPath) {
   if (/^(test|spec)_[^/]*\.py$|[^/]*_(test|spec)\.py$|^conftest\.py$/i.test(base)) return true;
   if (/_(test|spec)\.go$|_test\.rs$/i.test(base)) return true;
   if (/(Test|Tests|IT)\.(java|kt)$/i.test(base)) return true;
-  // 位于 tests / test / __tests__ / spec(s) 目录中的任何文件
+  // 位於 tests / test / __tests__ / spec(s) 目錄中的任何檔案
   for (let i = 0; i < segs.length - 1; i++) {
     if (/^(tests?|__tests__|specs?)$/i.test(segs[i])) return true;
   }
@@ -74,7 +74,7 @@ function walk(root, cb, { maxFiles = 8000, maxDepth = 12 } = {}) {
   return count;
 }
 
-// 供 apimap 等模块复用：列出项目内全部文件（相对 posix 路径）
+// 供 apimap 等模組複用：列出專案內全部檔案（相對 posix 路徑）
 export function listProjectFiles(root, { maxFiles = 8000 } = {}) {
   const files = [];
   walk(root, (rel) => files.push(rel), { maxFiles });
@@ -123,8 +123,8 @@ function detectPackageManager(root) {
   return null;
 }
 
-// 前端信号：决定是否建议开启 browser-e2e（写 specials）。dep/构建器/框架文件/组件扩展名任一命中即算。
-// pkg/files 缺省时自行探测（browserE2eSuggested 等调用方手上没有现成扫描结果）。
+// 前端訊號：決定是否建議開啟 browser-e2e（寫 specials）。dep/構建器/框架檔案/元件副檔名任一命中即算。
+// pkg/files 預設時自行探測（browserE2eSuggested 等呼叫方手上沒有現成掃描結果）。
 export function detectFrontend(root, pkg, files) {
   const signals = [];
   pkg = pkg === undefined ? readPkgJson(root) : pkg;
@@ -142,7 +142,7 @@ export function detectFrontend(root, pkg, files) {
   for (const f of ['index.html', 'vite.config.js', 'vite.config.ts', 'webpack.config.js', 'next.config.js', 'nuxt.config.ts', 'angular.json']) {
     if (files.includes(f)) signals.push(`file:${f}`);
   }
-  // 子目录里的页面入口也算前端信号（如 public/index.html 静态页）
+  // 子目錄裡的頁面入口也算前端訊號（如 public/index.html 靜態頁）
   const htmlIndex = files.find((f) => /^(public|src|app|pages|static|www)\/index\.html$/i.test(f));
   if (htmlIndex) signals.push(`file:${htmlIndex}`);
   const uiFiles = files.filter((f) => /\.(tsx|jsx|vue|svelte)$/i.test(f)).slice(0, 5);
@@ -150,8 +150,8 @@ export function detectFrontend(root, pkg, files) {
   return { detected: signals.length > 0, signals: signals.slice(0, 12) };
 }
 
-// Node 项目定位：根目录本身，其次一层子目录里的 package.json / node_modules（monorepo /
-// 前端子项目布局，如 FastAPI 后端在根、frontend/ 持有 package.json）。只下一层，不做全树扫描。
+// Node 專案定位：根目錄本身，其次一層子目錄裡的 package.json / node_modules（monorepo /
+// 前端子專案佈局，如 FastAPI 後端在根、frontend/ 持有 package.json）。只下一層，不做全樹掃描。
 export function nodeProjectDirs(root) {
   const dirs = [];
   if (fs.existsSync(path.join(root, 'package.json')) || fs.existsSync(path.join(root, 'node_modules'))) dirs.push(root);
@@ -159,7 +159,7 @@ export function nodeProjectDirs(root) {
   try {
     entries = fs.readdirSync(root, { withFileTypes: true });
   } catch {
-    return dirs; // 根都读不了 → 只有根候选
+    return dirs; // 根都讀不了 → 只有根候選
   }
   for (const e of entries) {
     if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
@@ -169,8 +169,8 @@ export function nodeProjectDirs(root) {
   return dirs;
 }
 
-// 从项目 node_modules 读 playwright 系包版本（复现指南与依赖台账用；读不到返回 null）。
-// 依次看根与一层子项目目录（monorepo 布局 playwright 常装在 frontend/ 等子目录）。
+// 從專案 node_modules 讀 playwright 系包版本（復現指南與依賴臺賬用；讀不到返回 null）。
+// 依次看根與一層子專案目錄（monorepo 佈局 playwright 常裝在 frontend/ 等子目錄）。
 export function playwrightVersionFromNodeModules(root) {
   for (const dir of nodeProjectDirs(root)) {
     for (const name of ['playwright', 'playwright-core', '@playwright/test']) {
@@ -184,7 +184,7 @@ export function playwrightVersionFromNodeModules(root) {
   return null;
 }
 
-// browser-e2e 可行性：项目声明了 playwright 或本机 npx 可跑；尽量带上版本号
+// browser-e2e 可行性：專案宣告瞭 playwright 或本機 npx 可跑；儘量帶上版本號
 function detectPlaywright(root, pkg) {
   const deps = { ...(pkg?.dependencies || {}), ...(pkg?.devDependencies || {}) };
   if (deps['playwright'] || deps['@playwright/test'] || deps['playwright-core']) {
@@ -211,7 +211,7 @@ export function scanProject(root) {
     else if (SOURCE_EXTS.has(ext)) sourceFiles.push(rel);
   }
 
-  // 测试分布：按顶层目录聚组
+  // 測試分佈：按頂層目錄聚組
   const byDir = {};
   for (const rel of testFiles) {
     const top = rel.includes('/') ? rel.split('/')[0] : '.';
@@ -220,7 +220,7 @@ export function scanProject(root) {
     if (byDir[top].samples.length < 5) byDir[top].samples.push(rel);
   }
 
-  // 源码分布
+  // 原始碼分佈
   const srcByDir = {};
   for (const rel of sourceFiles) {
     const top = rel.includes('/') ? rel.split('/')[0] : '.';
@@ -268,50 +268,50 @@ export function scanProject(root) {
   const playwrightReady = detectPlaywright(root, pkg);
   readiness.playwright = playwrightReady;
 
-  // API 端点面盘点：静态解析路由定义（FastAPI/Flask/Express/Fastify/OpenAPI），
-  // 作为路线深度门禁与报告「盘点 vs 实测」覆盖对照的基准
+  // API 端點面盤點：靜態解析路由定義（FastAPI/Flask/Express/Fastify/OpenAPI），
+  // 作為路線深度門禁與報告「盤點 vs 實測」覆蓋對照的基準
   let apiSurface = { schemaVersion: 1, total: 0, protectedCount: 0, publicCount: 0, modules: [], endpoints: [], sources: [], scannedFiles: 0 };
   try {
     apiSurface = scanApiSurface(root, files);
   } catch {
-    /* 盘点失败不阻塞扫描，按无 API 处理 */
+    /* 盤點失敗不阻塞掃描，按無 API 處理 */
   }
 
-  // 前端页面面盘点：页面/路由清单（Next 约定、pages/views 目录、静态 html、路由表绝对路径），
-  // 作为 browser-e2e 页面覆盖门禁与报告「页面覆盖对照」的基准
+  // 前端頁面面盤點：頁面/路由清單（Next 約定、pages/views 目錄、靜態 html、路由表絕對路徑），
+  // 作為 browser-e2e 頁面覆蓋門禁與報告「頁面覆蓋對照」的基準
   let webSurface = { schemaVersion: 1, total: 0, pages: [], sources: [] };
   if (frontend.detected) {
     try {
       webSurface = scanWebSurface(root, files);
     } catch {
-      /* 盘点失败不阻塞扫描 */
+      /* 盤點失敗不阻塞掃描 */
     }
   }
 
-  // 约定资料夹 .testfile/（仅根目录生效）：有就取用，没有就不提
+  // 約定資料夾 .testfile/（僅根目錄生效）：有就取用，沒有就不提
   let testfile = null;
   try {
     testfile = inspectTestfile(root);
   } catch {
-    /* 检测失败不阻塞扫描 */
+    /* 檢測失敗不阻塞掃描 */
   }
 
   const warnings = [];
   if (apiSurface.total > 0 && testFiles.length === 0) {
-    warnings.push(`盘点到 ${apiSurface.total} 个 API 端点（${apiSurface.modules.length} 个模块）但项目无测试文件：全流程路线必须覆盖功能主流程 + negative + boundary（受保护端点还须 authz），由 save_route 深度门禁强制`);
+    warnings.push(`盤點到 ${apiSurface.total} 個 API 端點（${apiSurface.modules.length} 個模組）但專案無測試檔案：全流程路線必須覆蓋功能主流程 + negative + boundary（受保護端點還須 authz），由 save_route 深度門禁強制`);
   }
   if (testfile) {
-    warnings.push(`检测到约定资料夹 .testfile/（${testfile.totalFiles} 个文件${testfile.truncated ? '，清单截断' : ''}）：其中数据/配置生成用例时优先取用（只读，勿改），说明类文件（readme/要求等）视为用户的测试要求，规划路线前必读`);
+    warnings.push(`檢測到約定資料夾 .testfile/（${testfile.totalFiles} 個檔案${testfile.truncated ? '，清單截斷' : ''}）：其中資料/配置生成用例時優先取用（只讀，勿改），說明類檔案（readme/要求等）視為使用者的測試要求，規劃路線前必讀`);
   }
-  if (total >= 8000) warnings.push(`文件数达到扫描上限（${total}+），分布统计为抽样估计`);
+  if (total >= 8000) warnings.push(`檔案數達到掃描上限（${total}+），分佈統計為抽樣估計`);
   if (runtime === 'node' && !fs.existsSync(path.join(root, 'node_modules'))) {
-    warnings.push('未发现 node_modules，执行测试前可能需要安装依赖');
+    warnings.push('未發現 node_modules，執行測試前可能需要安裝依賴');
   }
   if (runtime === 'python' && !readiness.python.available && !readiness.py.available) {
-    warnings.push('未检测到可用的 python 解释器');
+    warnings.push('未檢測到可用的 python 直譯器');
   }
   if (frontend.detected && !playwrightReady.available) {
-    warnings.push('检测到前端项目但 playwright 不可用：browser-e2e 前用 testroute_provision_deps 安装 playwright（浏览器按「编辑器内置 CDP > 系统 Chrome/Edge > chromium 缓存 > 下载（最后）」优先级获取，不要自行 npx playwright install）');
+    warnings.push('檢測到前端專案但 playwright 不可用：browser-e2e 前用 testroute_provision_deps 安裝 playwright（瀏覽器按「編輯器內建 CDP > 系統 Chrome/Edge > chromium 快取 > 下載（最後）」優先順序獲取，不要自行 npx playwright install）');
   }
 
   const sortedExt = Object.entries(extHist)
@@ -361,10 +361,10 @@ export function scanProject(root) {
   };
 }
 
-// ---------- 前端页面面盘点（webSurface）----------
-// browser-e2e 页面覆盖门禁的基准：「前端有哪些页面/路由」与「实测访问过哪些」对照。
-// 宁缺勿错：只认高置信来源（Next.js 页面约定、pages/views 目录约定、静态 html、路由文件里的绝对路径声明），
-// 解析不了就少报——误报页面会变成永远测不到的假覆盖缺口。
+// ---------- 前端頁面面盤點（webSurface）----------
+// browser-e2e 頁面覆蓋門禁的基準：「前端有哪些頁面/路由」與「實測訪問過哪些」對照。
+// 寧缺勿錯：只認高置信來源（Next.js 頁面約定、pages/views 目錄約定、靜態 html、路由檔案裡的絕對路徑宣告），
+// 解析不了就少報——誤報頁面會變成永遠測不到的假覆蓋缺口。
 export const WEBSURFACE_MAX_PAGES = 500;
 
 function collapsePageSeg(seg) {
@@ -374,10 +374,10 @@ function collapsePageSeg(seg) {
   return seg;
 }
 
-// 页面路径归一化（导出给豁免匹配用）：去 query/hash、参数段折叠为 {p}，与盘点/上报同一口径
+// 頁面路徑歸一化（匯出給豁免匹配用）：去 query/hash、引數段摺疊為 {p}，與盤點/上報同一口徑
 export function normalizePagePath(rawPath) {
   let p = String(rawPath || '').split(/[?#]/)[0].trim();
-  if (!p || !p.startsWith('/')) return null; // 相对路径段无法独立定位 → 不要（宁缺勿错）
+  if (!p || !p.startsWith('/')) return null; // 相對路徑段無法獨立定位 → 不要（寧缺勿錯）
   const parts = p.split('/').map(collapsePageSeg).filter((s) => s !== '');
   return '/' + parts.join('/');
 }
@@ -392,8 +392,8 @@ const ROUTE_PATH_RE = /\bpath\s*[:=]\s*["'`]([^"'`\n]+)["'`]/g;
 export function scanWebSurface(root, relFiles) {
   const pages = new Map();
   let read = 0;
-  // pages/views 目录约定先暂存（defer）：目录里的 modal/子组件会被目录约定误判成页面，
-  // 等路由表解析完按「是否被路由 import 引用」过滤后再落榜（路由表 ≥3 页时才过滤）。
+  // pages/views 目錄約定先暫存（defer）：目錄裡的 modal/子元件會被目錄約定誤判成頁面，
+  // 等路由表解析完按「是否被路由 import 引用」過濾後再落榜（路由表 ≥3 頁時才過濾）。
   const pagesDirEntries = [];
   const addPage = (rawPath, file, source, defer = false) => {
     const norm = normalizePagePath(rawPath);
@@ -407,7 +407,7 @@ export function scanWebSurface(root, relFiles) {
   };
 
   for (const rel of relFiles) {
-    // 1) Next.js app 路由约定：app/**/page.tsx（段里排除 api 与圆括号分组）
+    // 1) Next.js app 路由約定：app/**/page.tsx（段裡排除 api 與圓括號分組）
     const appM = APP_PAGE_RE.exec(rel);
     if (appM) {
       const segs = appM[2]
@@ -416,7 +416,7 @@ export function scanWebSurface(root, relFiles) {
       addPage('/' + segs.join('/'), rel, 'next-app-router');
       continue;
     }
-    // 2) pages/views 目录约定（Next pages 路由 / Nuxt / 手写路由的页面目录，目录深度 ≤ 3）
+    // 2) pages/views 目錄約定（Next pages 路由 / Nuxt / 手寫路由的頁面目錄，目錄深度 ≤ 3）
     const pagesM = PAGES_DIR_RE.exec(rel);
     if (pagesM) {
       const before = rel.slice(0, pagesM.index).split('/').filter(Boolean);
@@ -429,7 +429,7 @@ export function scanWebSurface(root, relFiles) {
       }
       continue;
     }
-    // 3) 静态 html 页（根目录 / public|static|www 下）；index.html → /
+    // 3) 靜態 html 頁（根目錄 / public|static|www 下）；index.html → /
     const htmlM = HTML_RE.exec(rel);
     if (htmlM) {
       const inPublicDir = /^(public|static|www)$/i.test(htmlM[1] || '');
@@ -439,9 +439,9 @@ export function scanWebSurface(root, relFiles) {
     }
   }
 
-  // 4) 路由文件解析（React/Vue 路由表里的路径声明）：只读候选文件名/router 目录，读前先查线索。
-  // 嵌套路由的相对子段（react-router: 父 path="/" 内的 path="home"）挂到最近一个已声明的绝对
-  // 父路径下组合——SPA 手写路由里这是常态，只认绝对路径会把真实页面漏光。
+  // 4) 路由檔案解析（React/Vue 路由表裡的路徑宣告）：只讀候選檔名/router 目錄，讀前先查線索。
+  // 巢狀路由的相對子段（react-router: 父 path="/" 內的 path="home"）掛到最近一個已宣告的絕對
+  // 父路徑下組合——SPA 手寫路由裡這是常態，只認絕對路徑會把真實頁面漏光。
   let lastAbs = null;
   for (const rel of relFiles) {
     if (read >= 60 || pages.size >= WEBSURFACE_MAX_PAGES) break;
@@ -465,14 +465,14 @@ export function scanWebSurface(root, relFiles) {
         }
       }
     } catch {
-      /* 读不了就跳过 */
+      /* 讀不了就跳過 */
     }
   }
 
-  // 5) pages/views 目录条目落榜：路由表已给出 ≥3 个页面时，目录约定整体让位——手写 SPA 的
-  // components/pages/ 目录里文件名≠路由（HomePage 的真实路由是 /home），按文件名派生的路径
-  // 只会造出假页面（真实案例：16 个组件/弹窗被当成页面，全靠豁免表遮盖）。
-  // 路由表缺失或解析不动（<3 页）时目录约定全量保留（Next pages / Nuxt 的文件即路由）。
+  // 5) pages/views 目錄條目落榜：路由表已給出 ≥3 個頁面時，目錄約定整體讓位——手寫 SPA 的
+  // components/pages/ 目錄裡檔名≠路由（HomePage 的真實路由是 /home），按檔名派生的路徑
+  // 只會造出假頁面（真實案例：16 個元件/彈窗被當成頁面，全靠豁免表遮蓋）。
+  // 路由表缺失或解析不動（<3 頁）時目錄約定全量保留（Next pages / Nuxt 的檔案即路由）。
   const routerPageCount = [...pages.values()].filter((e) => e.source === 'router-config').length;
   if (routerPageCount < 3) {
     for (const entry of pagesDirEntries) {
@@ -490,19 +490,19 @@ export function scanWebSurface(root, relFiles) {
   };
 }
 
-// webSurface 数据源：优先归档里的 project-map.json（scan_project 在归档存在时写入），
-// 缺失时对项目根现场扫描兜底。页面覆盖门禁与最终报告对照段用它；读不到返回 null。
+// webSurface 資料來源：優先歸檔裡的 project-map.json（scan_project 在歸檔存在時寫入），
+// 缺失時對專案根現場掃描兜底。頁面覆蓋門禁與最終報告對照段用它；讀不到返回 null。
 export function loadWebSurface(root, archiveDir) {
   try {
     const mapPath = path.join(archiveDir, 'project-map.json');
     if (fs.existsSync(mapPath)) {
       const map = readJsonMap(mapPath);
       if (map?.webSurface && Array.isArray(map.webSurface.pages)) {
-        return map.webSurface.total > 0 ? map.webSurface : null; // 已扫描确认无页面 → null
+        return map.webSurface.total > 0 ? map.webSurface : null; // 已掃描確認無頁面 → null
       }
     }
   } catch {
-    /* 地图缺失/损坏 → 现场扫描 */
+    /* 地圖缺失/損壞 → 現場掃描 */
   }
   try {
     const relFiles = listProjectFiles(root);

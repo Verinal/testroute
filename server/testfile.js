@@ -1,19 +1,19 @@
-// 约定资料夹 `.testfile/`（仅项目根目录生效）：用户往里放任何测试资料/配置/要求，
-// TestRoute 检测到就取用，没有就当不存在（兼容，不追问不报错）。只读不改——
-// 生成的用例仍进沙箱，读这里的文件一律经 TESTROUTE_TESTFILE_DIR 环境变量。
+// 約定資料夾 `.testfile/`（僅專案根目錄生效）：使用者往裡放任何測試資料/配置/要求，
+// TestRoute 檢測到就取用，沒有就當不存在（相容，不追問不報錯）。只讀不改——
+// 生成的用例仍進沙箱，讀這裡的檔案一律經 TESTROUTE_TESTFILE_DIR 環境變數。
 import path from 'node:path';
 import fs from 'node:fs';
 import { toPosix } from './paths.js';
 
 export const TESTFILE_DIR = '.testfile';
 
-const MAX_LIST = 200;           // 文件清单上限（防超大资料夹撑爆地图）
-const MAX_TOTAL_BYTES = 256 * 1024 * 1024; // 清单统计口径，超过不截断只标记
-const INSTRUCTION_MAX_FILES = 4; // 说明类文件最多内联几份
-const INSTRUCTION_MAX_BYTES = 4 * 1024;  // 单份说明类文件内联上限
+const MAX_LIST = 200;           // 檔案清單上限（防超大資料夾撐爆地圖）
+const MAX_TOTAL_BYTES = 256 * 1024 * 1024; // 清單統計口徑，超過不截斷只標記
+const INSTRUCTION_MAX_FILES = 4; // 說明類檔案最多內聯幾份
+const INSTRUCTION_MAX_BYTES = 4 * 1024;  // 單份說明類檔案內聯上限
 
-// 说明类文件：顶层（含一级子目录）的 md/txt —— 用户的「要求」通常写在这里，内联进地图让规划时必见
-const INSTRUCTION_RE = /(^|\/)(readme|instruction|instructions|requirement|requirements|notes?|说明|要求|约定)\.(md|txt|markdown)$/i;
+// 說明類檔案：頂層（含一級子目錄）的 md/txt —— 使用者的「要求」通常寫在這裡，內聯進地圖讓規劃時必見
+const INSTRUCTION_RE = /(^|\/)(readme|instruction|instructions|requirement|requirements|notes?|說明|要求|約定)\.(md|txt|markdown)$/i;
 
 function statSize(abs) {
   try {
@@ -23,7 +23,7 @@ function statSize(abs) {
   }
 }
 
-// 递归列 `.testfile/` 全部文件（相对 posix 路径 + 字节数）
+// 遞迴列 `.testfile/` 全部檔案（相對 posix 路徑 + 位元組數）
 export function listTestfiles(root) {
   const base = path.join(root, TESTFILE_DIR);
   let st;
@@ -70,7 +70,7 @@ export function listTestfiles(root) {
   };
 }
 
-// 内联说明类文件内容（截断标注），让「要求」直接出现在扫描结果里
+// 內聯說明類檔案內容（截斷標註），讓「要求」直接出現在掃描結果裡
 export function inlineInstructions(root, listing) {
   if (!listing) return undefined;
   const picked = listing.files
@@ -84,13 +84,13 @@ export function inlineInstructions(root, listing) {
     } catch {
       continue;
     }
-    if (content.length > INSTRUCTION_MAX_BYTES) content = content.slice(0, INSTRUCTION_MAX_BYTES) + `…(截断，全文读 ${TESTFILE_DIR}/${f.path})`;
+    if (content.length > INSTRUCTION_MAX_BYTES) content = content.slice(0, INSTRUCTION_MAX_BYTES) + `…(截斷，全文讀 ${TESTFILE_DIR}/${f.path})`;
     out.push({ path: f.path, content: content.trim() });
   }
   return out.length ? out : undefined;
 }
 
-// 汇总入口：无文件夹 → null；有 → { present, dir, files, totalFiles, totalBytes, truncated, instructions? }
+// 彙總入口：無資料夾 → null；有 → { present, dir, files, totalFiles, totalBytes, truncated, instructions? }
 export function inspectTestfile(root) {
   const listing = listTestfiles(root);
   if (!listing) return null;
@@ -98,14 +98,14 @@ export function inspectTestfile(root) {
   return instructions ? { ...listing, instructions } : listing;
 }
 
-// 归档留痕：把当时用到的资料夹快照（路径+大小清单）写进归档，保证报告可对账
+// 歸檔留痕：把當時用到的資料夾快照（路徑+大小清單）寫進歸檔，保證報告可對賬
 export function testfileManifest(root) {
   const listing = listTestfiles(root);
   if (!listing) return null;
   return { capturedAt: new Date().toISOString(), dir: TESTFILE_DIR, ...listing };
 }
 
-// 沙箱脚本读取资料的安全提示路径：绝对路径给环境变量用
+// 沙箱指令碼讀取資料的安全提示路徑：絕對路徑給環境變數用
 export function testfileAbsDir(root) {
   return path.join(root, TESTFILE_DIR);
 }

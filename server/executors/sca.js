@@ -1,8 +1,9 @@
-// SCA 依赖漏洞扫描执行器：npm audit --json / pip-audit --format json。
-// 用例模型：发现漏洞的包 = 一条 failed 用例（逐包定位）；干净清单 = 一条 passed 证据用例，
-// 名称带「N 依赖/套件，0 漏洞」——否则报告里 0过/0败/0跳 分不清「扫了且干净」和「什么都没扫」。
-// manifest 从项目根递归发现（排除产物目录，深度≤8）——前后端分离结构（frontend/package.json、
-// backend/requirements.txt）同样能扫。npm≥7 无 lockfile 时 audit 必败，记警告跳过而不发必败命令。
+// SCA 依賴漏洞掃描執行器：npm audit --json / pip-audit --format json / cargo audit --json。
+// 用例模型：發現漏洞的包 = 一條 failed 用例（逐包定位）；乾淨清單 = 一條 passed 證據用例，
+// 名稱帶「N 依賴/套件，0 漏洞」——否則報告裡 0過/0敗/0跳 分不清「掃了且乾淨」和「什麼都沒掃」。
+// manifest 從專案根遞迴發現（排除產物目錄，深度≤8）——前後端分離結構（frontend/package.json、
+// backend/requirements.txt）同樣能掃。npm≥7 無 lockfile 時 audit 必敗，記警告跳過而不發必敗命令。
+// cargo audit 需要本機安裝（Rust 工具鏈）；未安裝走 spawn-error 通用路徑（failed 用例指明掃描器不可用）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { runCommand } from '../run.js';
@@ -29,11 +30,19 @@ function relPosix(root, abs) {
   return path.relative(root, abs).split(path.sep).join('/');
 }
 
-// pip-audit 的 JSON 有两种形状：{dependencies:[...]}（实际输出）与裸数组（旧解析假设），统一取依赖列表
+// pip-audit 的 JSON 有兩種形狀：{dependencies:[...]}（實際輸出）與裸陣列（舊解析假設），統一取依賴列表
 function pipDepList(data) {
   if (Array.isArray(data)) return data;
   if (data && typeof data === 'object' && Array.isArray(data.dependencies)) return data.dependencies;
   return null;
+}
+
+// cargo audit --json：{results:{list:[{Package, Vulnerabilities:{list:[{ID, Title, url?}]}}]}}（v0.17+ 形狀）
+// 形狀不符返回 null（交回通用降級路徑）
+function cargoAuditList(data) {
+  const list = data?.results?.list;
+  if (!Array.isArray(list)) return null;
+  return list;
 }
 
 function npmDepTotal(data) {
@@ -41,9 +50,9 @@ function npmDepTotal(data) {
   return typeof t === 'number' && t > 0 ? t : null;
 }
 
-// 干净清单的通过证据用例：让「扫了且干净」在过/败计数里可见（名称携带扫描量）
+// 乾淨清單的通過證據用例：讓「掃了且乾淨」在過/敗計數裡可見（名稱攜帶掃描量）
 function cleanManifestCase(kind, file, depCount) {
-  const unit = kind === 'npm' ? '依赖' : '套件';
+  const unit = kind === 'npm' ? '依賴' : '套件';
   const scope = typeof depCount === 'number' && depCount > 0 ? `${depCount} ${unit}，0 漏洞` : '0 漏洞';
   return {
     id: `sca::clean::${file || kind}`,
@@ -51,7 +60,7 @@ function cleanManifestCase(kind, file, depCount) {
     file: '',
     status: 'passed',
     durationMs: null,
-    message: `${file || '依赖清单'} 审计完成，未发现已知漏洞`,
+    message: `${file || '依賴清單'} 審計完成，未發現已知漏洞`,
   };
 }
 
@@ -85,6 +94,9 @@ function findManifests(root) {
     if (files.has('requirements.txt')) {
       push({ kind: 'pip', dir, file: relPosix(root, path.join(dir, 'requirements.txt')) });
     }
+    if (files.has('Cargo.lock')) {
+      push({ kind: 'cargo', dir, file: relPosix(root, path.join(dir, 'Cargo.lock')) });
+    }
     for (const e of entries) {
       if (!e.isDirectory()) continue;
       if (SKIP_DIRS.has(e.name) || (e.name.startsWith('.') && e.name !== '.github')) continue;
@@ -97,17 +109,17 @@ function findManifests(root) {
 
 export const sca = {
   id: 'sca',
-  label: '依赖漏洞扫描 (SCA)',
+  label: '依賴漏洞掃描 (SCA)',
   artifactName: null,
 
   async run({ root, timeoutMs = 300000 }) {
     const { list, truncated } = findManifests(root);
     const warnings = [];
-    if (truncated) warnings.push(`依赖清单数量达到上限 ${MAX_MANIFESTS}，超出部分未扫描`);
+    if (truncated) warnings.push(`依賴清單數量達到上限 ${MAX_MANIFESTS}，超出部分未掃描`);
     const scannable = [];
     for (const m of list) {
       if (m.kind === 'npm' && !m.hasLock) {
-        warnings.push(`跳过 ${m.file}：无 package-lock.json / npm-shrinkwrap.json，npm audit 无法判定已安装版本`);
+        warnings.push(`跳過 ${m.file}：無 package-lock.json / npm-shrinkwrap.json，npm audit 無法判定已安裝版本`);
       } else {
         scannable.push(m);
       }
@@ -116,17 +128,17 @@ export const sca = {
       const cases = [
         {
           id: 'sca::no-manifest',
-          name: '依赖清单缺失',
+          name: '依賴清單缺失',
           file: '',
           status: 'failed',
           durationMs: null,
           message: truncated
-            ? `依赖清单数量达到上限 ${MAX_MANIFESTS}，无法执行依赖扫描（triage 建议归因 environment 并 skipped）`
-            : '项目根及子目录（深度≤8，已排除 node_modules 等产物目录）未发现可扫描的依赖清单（package.json 需配 lockfile；requirements.txt），无法执行依赖扫描（triage 建议归因 environment 并 skipped）',
+            ? `依賴清單數量達到上限 ${MAX_MANIFESTS}，無法執行依賴掃描（triage 建議歸因 environment 並 skipped）`
+            : '專案根及子目錄（深度≤8，已排除 node_modules 等產物目錄）未發現可掃描的依賴清單（package.json 需配 lockfile；requirements.txt；Cargo.lock），無法執行依賴掃描（triage 建議歸因 environment 並 skipped）',
         },
       ];
       return {
-        proc: { exitCode: 1, stdout: '', stderr: 'sca: 未发现可扫描的依赖清单', timedOut: false, command: '(sca)' },
+        proc: { exitCode: 1, stdout: '', stderr: 'sca: 未發現可掃描的依賴清單', timedOut: false, command: '(sca)' },
         parsed: {
           suites: [{ name: 'sca', cases }],
           summary: summarizeCases(cases),
@@ -148,9 +160,10 @@ export const sca = {
     let anyJson = false;
 
     for (const m of scannable) {
-      const command = m.kind === 'npm' ? 'npm audit --json' : `pip-audit -r "${m.file}" --format json`;
-      const cwd = m.kind === 'npm' ? m.dir : root;
-      cmds.push(m.kind === 'npm' ? `${command} @ ${relPosix(root, m.dir) || '.'}` : command);
+      const command =
+        m.kind === 'npm' ? 'npm audit --json' : m.kind === 'cargo' ? 'cargo audit --json' : `pip-audit -r "${m.file}" --format json`;
+      const cwd = m.kind === 'pip' ? root : m.dir;
+      cmds.push(m.kind === 'npm' || m.kind === 'cargo' ? `${command} @ ${relPosix(root, m.dir) || '.'}` : command);
       const proc = await runCommand({ cwd, command, timeoutMs });
       const parsed = this.parse({ proc, manifest: m });
       const src = parsed.suites?.[0];
@@ -163,21 +176,21 @@ export const sca = {
         cases.push(...subCases);
       }
       warnings.push(...(parsed.warnings || []));
-      stdouts.push(`----- ${m.file}（exit=${proc.exitCode}${proc.timedOut ? '，超时' : ''}）-----\n${proc.stdout || ''}`);
+      stdouts.push(`----- ${m.file}（exit=${proc.exitCode}${proc.timedOut ? '，超時' : ''}）-----\n${proc.stdout || ''}`);
       if (proc.stderr) stderrs.push(`----- ${m.file} -----\n${proc.stderr}`);
       if (proc.timedOut) timedOut = true;
       if (proc.spawnError) {
         if (!spawnError) spawnError = proc.spawnError;
-        // spawn 失败（扫描器不可用）必须 failed：空输出解析出 0 用例，exitCode 留 0 会被判成 passed-empty→passed
+        // spawn 失敗（掃描器不可用）必須 failed：空輸出解析出 0 用例，exitCode 留 0 會被判成 passed-empty→passed
         exitCode = 1;
         if (!src) {
           cases.push({
             id: `sca::spawn-error::${m.file}`,
-            name: `sca:${m.file}（扫描器不可用）`,
+            name: `sca:${m.file}（掃描器不可用）`,
             file: m.file,
             status: 'failed',
             durationMs: null,
-            message: `扫描器无法启动: ${proc.spawnError}`,
+            message: `掃描器無法啟動: ${proc.spawnError}`,
           });
         }
       }
@@ -206,8 +219,8 @@ export const sca = {
   parse({ proc, manifest }) {
     const text = proc.stdout || '';
     const file = manifest?.file || '';
-    // 扫描器 stdout 可能被进度条字符污染（pip-audit 的 spinner 走 stdout），整段 parse 会失败——
-    // 依次尝试原文与从首个 '[' / '{' 起的子串，命中即用；全失败才降级为 exit code 判定
+    // 掃描器 stdout 可能被進度條字元汙染（pip-audit 的 spinner 走 stdout），整段 parse 會失敗——
+    // 依次嘗試原文與從首個 '[' / '{' 起的子串，命中即用；全失敗才降級為 exit code 判定
     const attempts = [text];
     for (const i of [text.indexOf('['), text.indexOf('{')].filter((i) => i >= 0).sort((a, b) => a - b)) {
       if (i > 0 && !attempts.includes(text.slice(i))) attempts.push(text.slice(i));
@@ -240,8 +253,8 @@ export const sca = {
       }
       const pipDeps = pipDepList(data);
       if (pipDeps) {
-        // pip-audit --format json 实际输出 {dependencies:[...]} 对象（旧实现只认裸数组，导致整体解析
-        // 失败被降级为 exit-code-only）；两种形状统一按 vulns 字段过滤，只给有漏洞的包建 failed 用例
+        // pip-audit --format json 實際輸出 {dependencies:[...]} 物件（舊實現只認裸陣列，導致整體解析
+        // 失敗被降級為 exit-code-only）；兩種形狀統一按 vulns 欄位過濾，只給有漏洞的包建 failed 用例
         const cases = pipDeps
           .filter((dep) => Array.isArray(dep?.vulns) && dep.vulns.length > 0)
           .map((dep) => {
@@ -256,7 +269,7 @@ export const sca = {
               file: '',
               status: 'failed',
               durationMs: null,
-              message: [ids || '存在已知漏洞', fixes ? `修复版本: ${fixes}` : ''].filter(Boolean).join('；'),
+              message: [ids || '存在已知漏洞', fixes ? `修復版本: ${fixes}` : ''].filter(Boolean).join('；'),
             };
           });
         if (!cases.length) cases.push(cleanManifestCase('pip', file, pipDeps.length));
@@ -268,20 +281,47 @@ export const sca = {
           warnings: [],
         };
       }
+      const cargoList = cargoAuditList(data);
+      if (cargoList) {
+        // 只給有漏洞的 crate 建 failed 用例（Vulnerabilities.list 空的乾淨包不建）
+        const cases = [];
+        for (const item of cargoList) {
+          const pkg = item?.Package || '';
+          const vulns = Array.isArray(item?.Vulnerabilities?.list) ? item.Vulnerabilities.list : [];
+          for (const v of vulns) {
+            cases.push({
+              id: `sca::cargo::${pkg}::${v?.ID || 'unknown'}`,
+              name: `cargo:${pkg}（${v?.ID || 'unknown'}）`,
+              file: '',
+              status: 'failed',
+              durationMs: null,
+              message: [v?.Title || '存在已知漏洞', v?.url ? `詳情: ${v.url}` : ''].filter(Boolean).join('；'),
+            });
+          }
+        }
+        if (!cases.length) cases.push(cleanManifestCase('cargo', file, cargoList.length));
+        return {
+          suites: [{ name: 'cargo-audit', cases }],
+          summary: summarizeCases(cases),
+          parseStatus: 'json',
+          artifacts: [],
+          warnings: [],
+        };
+      }
     }
-    // 降级警告写实际原因，不猜「可能未安装」误导 triage：stdout 空 → 附 stderr 摘要（扫描器不可用）；
-    // 有输出但解析不了 → 附输出开头（一眼看出格式不符还是被截断）
+    // 降級警告寫實際原因，不猜「可能未安裝」誤導 triage：stdout 空 → 附 stderr 摘要（掃描器不可用）；
+    // 有輸出但解析不了 → 附輸出開頭（一眼看出格式不符還是被截斷）
     const trimmed = text.trim();
     const detail = trimmed
-      ? `（输出开头: ${trimmed.slice(0, 80).replace(/\s+/g, ' ')}）`
-      : `（stdout 为空，stderr 摘要: ${String(proc.stderr || '').trim().slice(0, 120) || '无'}）`;
+      ? `（輸出開頭: ${trimmed.slice(0, 80).replace(/\s+/g, ' ')}）`
+      : `（stdout 為空，stderr 摘要: ${String(proc.stderr || '').trim().slice(0, 120) || '無'}）`;
     return {
       suites: [],
       summary: emptySummary(),
       parseStatus: 'exit-code-only',
       artifacts: [],
       warnings: [
-        `扫描器输出无法解析为已知 JSON 格式（npm audit 对象 / pip-audit {dependencies:[...]}），按 exit code 判定；请结合 raw/ 日志核查${detail}`,
+        `掃描器輸出無法解析為已知 JSON 格式（npm audit 物件 / pip-audit {dependencies:[...]} / cargo audit {results:{list:[...]}}），按 exit code 判定；請結合 raw/ 日誌核查${detail}`,
       ],
     };
   },

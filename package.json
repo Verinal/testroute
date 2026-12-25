@@ -1,6 +1,6 @@
 {
   "name": "testroute-skill",
-  "version": "0.3.0",
+  "version": "0.10.1",
   "type": "module",
   "private": true
 }

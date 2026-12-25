@@ -1,4 +1,4 @@
-// 最小 JUnit XML 解析器（pytest / junit / vitest-junit 输出），零依赖。
+// 最小 JUnit XML 解析器（pytest / junit / vitest-junit 輸出），零依賴。
 function parseAttrs(s) {
   const attrs = {};
   const re = /([\w:.-]+)\s*=\s*"([^"]*)"/g;
@@ -59,7 +59,7 @@ export function parseJunitXml(xml) {
     suites.push({ name: attrs.name || attrs.file || 'suite', cases });
   }
 
-  // 顶层散落的 <testcase>（非常规输出）
+  // 頂層散落的 <testcase>（非常規輸出）
   if (suites.length === 0) {
     const cases = [];
     let cm;

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
+import { normalizeWinCommand } from './paths.js';
 
-// 有界捕获：保留头部 + 尾部，防止超长日志撑爆内存/上下文
+// 有界捕獲：保留頭部 + 尾部，防止超長日誌撐爆記憶體/上下文
 class StreamCap {
   constructor(cap = 512 * 1024) {
     this.cap = cap;
@@ -24,7 +25,7 @@ class StreamCap {
   }
   text() {
     if (!this.truncated) return this.head + this.tail;
-    return this.head + `\n…[输出过长已折叠，共 ${this.total} 字符，省略中间部分]…\n` + this.tail;
+    return this.head + `\n…[輸出過長已摺疊，共 ${this.total} 字元，省略中間部分]…\n` + this.tail;
   }
 }
 
@@ -47,16 +48,19 @@ function killTree(child) {
       if (typeof t.unref === 'function') t.unref();
     }
   } catch {
-    /* 尽力而为 */
+    /* 盡力而為 */
   }
 }
 
 export function runCommand({ cwd, command, timeoutMs = 300000, env }) {
   return new Promise((resolve) => {
     const useShell = process.platform === 'win32';
+    // win32 宿主 shell 是 cmd.exe：命令位置的正斜線路徑會被當開關解析（0 用例直接失敗），
+    // 執行前歸一為反斜線（僅命令位置 token；引數裡的開關/URL 不動）。已批准的舊路線因此無需重新批准。
+    const finalCommand = useShell ? normalizeWinCommand(command) : command;
     let child;
     try {
-      child = spawn(command, {
+      child = spawn(finalCommand, {
         cwd,
         shell: useShell,
         windowsHide: true,
@@ -66,7 +70,7 @@ export function runCommand({ cwd, command, timeoutMs = 300000, env }) {
           FORCE_COLOR: '0',
           CI: '1',
           PYTHONUNBUFFERED: '1',
-          PYTHONDONTWRITEBYTECODE: '1', // 不在项目源码树里写 __pycache__（沙箱用例 import 项目模块时）
+          PYTHONDONTWRITEBYTECODE: '1', // 不在專案原始碼樹裡寫 __pycache__（沙箱用例 import 專案模組時）
           ...env,
         },
       });
@@ -74,7 +78,7 @@ export function runCommand({ cwd, command, timeoutMs = 300000, env }) {
       resolve({
         exitCode: -1,
         stdout: '',
-        stderr: `spawn 失败: ${e?.message || e}`,
+        stderr: `spawn 失敗: ${e?.message || e}`,
         timedOut: false,
         spawnError: String(e?.message || e),
       });

@@ -1,6 +1,6 @@
-// 依赖安装台账（provision ledger）：TestRoute 为被测项目安装的任何依赖（如 playwright/chromium）
-// 都在这里记账 —— 装之前快照项目状态（判断"项目原本就有"），装之后记录差量。
-// 不做自动卸载：最终报告开头输出条件化的卸载说明块，卸载权留给用户。
+// 依賴安裝臺賬（provision ledger）：TestRoute 為被測專案安裝的任何依賴（如 playwright/chromium）
+// 都在這裡記賬 —— 裝之前快照專案狀態（判斷"專案原本就有"），裝之後記錄差量。
+// 不做自動解除安裝：最終報告開頭輸出條件化的解除安裝說明塊，解除安裝權留給使用者。
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,23 +16,23 @@ export const PROVISION_SCHEMA_VERSION = 1;
 
 const PLAYWRIGHT_PKGS = ['playwright', 'playwright-core', '@playwright/test'];
 
-// ---------- 状态探测 ----------
+// ---------- 狀態探測 ----------
 
 export function detectPackageManager(root) {
   if (fs.existsSync(path.join(root, 'pnpm-lock.yaml'))) return 'pnpm';
   if (fs.existsSync(path.join(root, 'yarn.lock'))) return 'yarn';
   if (fs.existsSync(path.join(root, 'bun.lockb'))) return 'bun';
   if (fs.existsSync(path.join(root, 'package-lock.json'))) return 'npm';
-  // 无锁文件但有 package.json：按 npm 处理（新项目 / 未提交锁文件的项目同样要能装依赖）
+  // 無鎖檔案但有 package.json：按 npm 處理（新專案 / 未提交鎖檔案的專案同樣要能裝依賴）
   if (fs.existsSync(path.join(root, 'package.json'))) return 'npm';
-  // 根目录不是 Node 项目时看一层子项目（monorepo：后端在根、frontend/ 持有 package.json）
+  // 根目錄不是 Node 專案時看一層子專案（monorepo：後端在根、frontend/ 持有 package.json）
   for (const dir of nodeProjectDirs(root)) {
     if (dir !== root && fs.existsSync(path.join(dir, 'package.json'))) return 'npm';
   }
   return null;
 }
 
-// 安装落点：根目录是 Node 项目就用根；否则用第一个带 package.json 的一层子目录（monorepo 布局）。
+// 安裝落點：根目錄是 Node 專案就用根；否則用第一個帶 package.json 的一層子目錄（monorepo 佈局）。
 export function nodeProjectDir(root) {
   for (const dir of nodeProjectDirs(root)) {
     if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
@@ -57,18 +57,18 @@ function browsersPresent() {
   } catch {
     return false;
   }
-  // 只有真正装完的 chromium 才算数：浏览器目录里要有 playwright 的 INSTALLATION_COMPLETE 标记。
-  // （实测出现过下载中断残留的空目录，按「非点目录就算有」会误判快取可用。）
+  // 只有真正裝完的 chromium 才算數：瀏覽器目錄裡要有 playwright 的 INSTALLATION_COMPLETE 標記。
+  // （實測出現過下載中斷殘留的空目錄，按「非點目錄就算有」會誤判快取可用。）
   for (const name of names) {
     if (!/^chromium/i.test(name)) continue;
     try {
       if (fs.existsSync(path.join(dir, name, 'INSTALLATION_COMPLETE'))) return true;
-    } catch { /* 忽略不可读目录 */ }
+    } catch { /* 忽略不可讀目錄 */ }
   }
   return false;
 }
 
-// 系统浏览器探测（优先级第二层）：系统 Chrome/Edge，playwright channel 启动，零下载。
+// 系統瀏覽器探測（優先順序第二層）：系統 Chrome/Edge，playwright channel 啟動，零下載。
 function detectSystemBrowser() {
   const candidates = [];
   if (process.platform === 'win32') {
@@ -98,19 +98,19 @@ function detectSystemBrowser() {
   for (const [channel, p] of candidates) {
     try {
       if (fs.existsSync(p)) return { channel, path: p };
-    } catch { /* 忽略不可读路径 */ }
+    } catch { /* 忽略不可讀路徑 */ }
   }
   return null;
 }
 
-// 编辑器内置浏览器探测（优先级第一层）：宿主编辑器（Vulcan/VSCode/Cursor/Windsurf…）的内置浏览器
-// 通过 CDP 附着使用（chromium.connectOverCDP），零下载、不新开浏览器进程。
-// 端点发现与 builtin-browser MCP 同源：环境变量 BROWSER_MCP_CDP_URL / BROWSER_MCP_USER_DATA_DIR，
-// 以及已知宿主 user-data-dir 下的 DevToolsActivePort 文件。这里只读文件不探活（探活在 browser_probe 里做，
-// 端点失效时探针会按优先级自动降级到下一层）。
+// 編輯器內建瀏覽器探測（優先順序第一層）：宿主編輯器（Vulcan/VSCode/Cursor/Windsurf…）的內建瀏覽器
+// 通過 CDP 附著使用（chromium.connectOverCDP），零下載、不新開瀏覽器程式。
+// 端點發現與 builtin-browser MCP 同源：環境變數 BROWSER_MCP_CDP_URL / BROWSER_MCP_USER_DATA_DIR，
+// 以及已知宿主 user-data-dir 下的 DevToolsActivePort 檔案。這裡只讀檔案不探活（探活在 browser_probe 裡做，
+// 端點失效時探針會按優先順序自動降級到下一層）。
 export function detectEditorBrowser() {
   const envUrl = process.env.BROWSER_MCP_CDP_URL;
-  if (envUrl && envUrl.trim()) return { endpoint: envUrl.trim(), source: '环境变量 BROWSER_MCP_CDP_URL' };
+  if (envUrl && envUrl.trim()) return { endpoint: envUrl.trim(), source: '環境變數 BROWSER_MCP_CDP_URL' };
   const dirs = [];
   if (process.env.BROWSER_MCP_USER_DATA_DIR) dirs.push(process.env.BROWSER_MCP_USER_DATA_DIR);
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -125,7 +125,7 @@ export function detectEditorBrowser() {
       if (Number.isInteger(port) && port > 0) {
         return { endpoint: `http://127.0.0.1:${port}`, source: file };
       }
-    } catch { /* 读不到就跳过 */ }
+    } catch { /* 讀不到就跳過 */ }
   }
   return null;
 }
@@ -157,10 +157,10 @@ function nodeModulesHasPlaywright(root) {
   return [...found];
 }
 
-// playwright 就绪 = node_modules 可解析包 + 本机有可用浏览器。
-// 浏览器优先级（与 builtin-browser MCP 一致，逐层降级、不跳级）：
-// ① 编辑器内置浏览器（CDP 附着）> ② 系统 Chrome/Edge（channel，零下载）> ③ chromium 缓存（最后手段）
-// > ④ 下载（永远垫底，本模块绝不主动建议）。
+// playwright 就緒 = node_modules 可解析包 + 本機有可用瀏覽器。
+// 瀏覽器優先順序（與 builtin-browser MCP 一致，逐層降級、不跳級）：
+// ① 編輯器內建瀏覽器（CDP 附著）> ② 系統 Chrome/Edge（channel，零下載）> ③ chromium 快取（最後手段）
+// > ④ 下載（永遠墊底，本模組絕不主動建議）。
 export function checkPlaywrightReady(root) {
   const inModules = nodeModulesHasPlaywright(root);
   const editor = detectEditorBrowser();
@@ -180,16 +180,16 @@ export function checkPlaywrightReady(root) {
     missing: [
       ...(inModules.length === 0 ? ['playwright npm 包（node_modules 中不可解析）'] : []),
       ...(!browserUsable
-        ? ['浏览器（编辑器内置 CDP / 系统 Chrome/Edge / chromium 缓存三层都未找到；获取只走 provision_deps 计划审批，不要自行 npx playwright install）']
+        ? ['瀏覽器（編輯器內建 CDP / 系統 Chrome/Edge / chromium 快取三層都未找到；獲取只走 provision_deps 計劃審批，不要自行 npx playwright install）']
         : []),
     ],
   };
 }
 
-// ---------- 依赖计划前置 ----------
-// save_route 按路线执行器自动推导「本次测试需要为项目安装的依赖」，存进 route.provisionPlan，
-// 随批准摘要一次性征得用户同意——用户批准路线=批准依赖计划；运行中 provision_deps 对计划内
-// 依赖不再发问（preConsented=true）。计划外依赖（规划时预见不了的）才允许运行时征询。
+// ---------- 依賴計劃前置 ----------
+// save_route 按路線執行器自動推導「本次測試需要為專案安裝的依賴」，存進 route.provisionPlan，
+// 隨批准摘要一次性徵得使用者同意——使用者批准路線=批准依賴計劃；執行中 provision_deps 對計劃內
+// 依賴不再發問（preConsented=true）。計劃外依賴（規劃時預見不了的）才允許執行時徵詢。
 export function computeProvisionPlan(route, root) {
   const needsPlaywright = (route?.phases || []).some((p) => p.kind !== 'manual' && p.executor === 'playwright');
   if (!needsPlaywright) return [];
@@ -199,15 +199,15 @@ export function computeProvisionPlan(route, root) {
       id: 'playwright',
       packages: ['playwright'],
       needed: !ready.ready,
-      reason: 'browser-e2e 等 playwright 执行器阶段生成的浏览器用例须在项目内解析 @playwright/test（可进项目 CI 复跑）',
+      reason: 'browser-e2e 等 playwright 執行器階段生成的瀏覽器用例須在專案內解析 @playwright/test（可進專案 CI 復跑）',
       status: ready.ready
-        ? `已就绪（包可解析，浏览器来源：${ready.browserSource}），无需安装`
-        : '未就绪：批准路线即同意按 provision_deps 计划安装（devDependency 写入 package.json，PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 不下载浏览器，浏览器按「编辑器内置 CDP > 系统 Chrome/Edge > chromium 缓存 > 下载（永远最后手段）」优先级获取）',
+        ? `已就緒（包可解析，瀏覽器來源：${ready.browserSource}），無需安裝`
+        : '未就緒：批准路線即同意按 provision_deps 計劃安裝（devDependency 寫入 package.json，PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 不下載瀏覽器，瀏覽器按「編輯器內建 CDP > 系統 Chrome/Edge > chromium 快取 > 下載（永遠最後手段）」優先順序獲取）',
     },
   ];
 }
 
-// provision_deps 用：请求的包是否落在已批准路线的 provisionPlan 内（批准摘要已征得用户同意）
+// provision_deps 用：請求的包是否落在已批准路線的 provisionPlan 內（批准摘要已徵得使用者同意）
 export function preConsentedByRoute(archiveDir, packages) {
   try {
     const rt = loadRoute(archiveDir);
@@ -217,7 +217,7 @@ export function preConsentedByRoute(archiveDir, packages) {
       plan.some((e) => Array.isArray(e?.packages) && packages.every((p) => e.packages.includes(p)))
     );
   } catch {
-    return false; // 无路线 / 未批准 / 损坏 → 一律按计划外处理
+    return false; // 無路線 / 未批准 / 損壞 → 一律按計劃外處理
   }
 }
 
@@ -233,8 +233,8 @@ function gitPorcelain(root) {
   }
 }
 
-// finalize 用：对比台账快照与当前 git 工作区，找出本次运行期间出现的工作区变化（诚实列示，不自动还原）。
-// test-archives/ 下的产物（沙箱/归档自身）不算 —— 它们本来就该留在归档里。
+// finalize 用：對比臺賬快照與當前 git 工作區，找出本次執行期間出現的工作區變化（誠實列示，不自動還原）。
+// test-archives/ 下的產物（沙箱/歸檔自身）不算 —— 它們本來就該留在歸檔裡。
 export function detectWorkspaceChanges(root, ledger) {
   const now = gitPorcelain(root);
   if (!now.isRepo) return { isRepo: false, changes: [] };
@@ -254,8 +254,8 @@ export function detectWorkspaceChanges(root, ledger) {
     const posix = p.split(path.sep).join('/');
     if (posix.startsWith(archivesPrefix)) continue;
     const beforeStatus = before.get(posix);
-    if (beforeStatus === x + y || beforeStatus === y + x) continue; // 运行前就已存在的未提交改动
-    changes.push({ path: posix, status: x === '?' || y === '?' ? '新增（未跟踪）' : x + y });
+    if (beforeStatus === x + y || beforeStatus === y + x) continue; // 執行前就已存在的未提交改動
+    changes.push({ path: posix, status: x === '?' || y === '?' ? '新增（未跟蹤）' : x + y });
   }
   return { isRepo: true, changes };
 }
@@ -273,7 +273,7 @@ function capturePreState(root) {
   };
 }
 
-// ---------- 台账读写 ----------
+// ---------- 臺賬讀寫 ----------
 
 export function provisionPath(archiveDir) {
   return path.join(archiveDir, PROVISION_FILE);
@@ -318,12 +318,12 @@ export function recordModification(root, archiveDir, changes) {
   return ledger.modifications.length;
 }
 
-// ---------- 安装 ----------
+// ---------- 安裝 ----------
 
 export function buildInstallPlan(root, packages) {
   const manager = detectPackageManager(root);
   if (!manager) {
-    return { ok: false, reason: '未发现 package.json / 锁文件（根目录与一层子目录都没有），不是 Node.js 项目，无法安装 npm 包' };
+    return { ok: false, reason: '未發現 package.json / 鎖檔案（根目錄與一層子目錄都沒有），不是 Node.js 專案，無法安裝 npm 包' };
   }
   const projectDir = nodeProjectDir(root) || root;
   const npmPkgs = [...packages];
@@ -334,8 +334,8 @@ export function buildInstallPlan(root, packages) {
   else if (manager === 'yarn') commands.push(`yarn add -D ${npmPkgs.join(' ')}`);
   else if (manager === 'pnpm') commands.push(`pnpm add -D ${npmPkgs.join(' ')}`);
   else if (manager === 'bun') commands.push(`bun add -d ${npmPkgs.join(' ')}`);
-  // 浏览器获取优先级：① 编辑器内置浏览器（CDP 附着，零下载）> ② 系统 Chrome/Edge（channel，零下载）
-  // > ③ chromium 缓存（最后手段）> ④ 下载（永远垫底，仅前三层全无才进计划，且须用户 confirm）。
+  // 瀏覽器獲取優先順序：① 編輯器內建瀏覽器（CDP 附著，零下載）> ② 系統 Chrome/Edge（channel，零下載）
+  // > ③ chromium 快取（最後手段）> ④ 下載（永遠墊底，僅前三層全無才進計劃，且須使用者 confirm）。
   let browsersInstall = false;
   if (wantsBrowser && readiness.browserSource === 'none') {
     commands.push('npx playwright install chromium');
@@ -344,39 +344,39 @@ export function buildInstallPlan(root, packages) {
   const browserNote = !wantsBrowser
     ? ''
     : readiness.browserSource === 'editor-internal'
-      ? `浏览器优先附着编辑器内置浏览器（CDP: ${readiness.editorBrowser.endpoint}，来自 ${readiness.editorBrowser.source}）；探针/脚本用 chromium.connectOverCDP，接不上自动降级系统浏览器`
+      ? `瀏覽器優先附著編輯器內建瀏覽器（CDP: ${readiness.editorBrowser.endpoint}，來自 ${readiness.editorBrowser.source}）；探針/指令碼用 chromium.connectOverCDP，接不上自動降級系統瀏覽器`
       : readiness.browserSource === 'system-channel'
-        ? `浏览器复用系统 ${readiness.systemBrowser.channel === 'chrome' ? 'Chrome' : 'Edge'}（channel: ${readiness.systemBrowser.channel}，零下载）；相关配置/用例需以 channel 启动浏览器`
+        ? `瀏覽器複用系統 ${readiness.systemBrowser.channel === 'chrome' ? 'Chrome' : 'Edge'}（channel: ${readiness.systemBrowser.channel}，零下載）；相關配置/用例需以 channel 啟動瀏覽器`
         : readiness.browserSource === 'chromium-cache'
-          ? '浏览器复用本机已有 chromium 缓存（零下载，最后手段）'
-          : '本机编辑器内置 CDP、系统 Chrome/Edge、chromium 缓存三层均不可用，下载 chromium 属永远的最后手段（受限网络下常失败）；仅此情形才进安装计划，且须用户 confirm';
+          ? '瀏覽器複用本機已有 chromium 快取（零下載，最後手段）'
+          : '本機編輯器內建 CDP、系統 Chrome/Edge、chromium 快取三層均不可用，下載 chromium 屬永遠的最後手段（受限網路下常失敗）；僅此情形才進安裝計劃，且須使用者 confirm';
   return {
     ok: true,
     manager,
     commands,
     packages: npmPkgs,
     browsersInstall,
-    // 安装落点：monorepo 布局时是一层子目录（如 frontend/），单包项目是根目录本身
+    // 安裝落點：monorepo 佈局時是一層子目錄（如 frontend/），單包專案是根目錄本身
     cwd: projectDir,
-    // 阻止 playwright 包 postinstall 自动下载浏览器（下载只允许上面那条显式命令、且仅最后手段时出现）。
+    // 阻止 playwright 包 postinstall 自動下載瀏覽器（下載只允許上面那條顯式命令、且僅最後手段時出現）。
     env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' },
     notes: [
-      'playwright 以 devDependency 写入项目 package.json（供生成的浏览器用例在项目内解析、可进项目 CI 复跑）',
-      `安装执行目录：${projectDir}` + (path.resolve(projectDir) !== path.resolve(root) ? '（monorepo 子项目，package.json 在子目录）' : ''),
-      'npm 安装带 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1，浏览器获取按「编辑器内置（CDP）> 系统 Chrome/Edge > chromium 缓存 > 下载（永远最后）」优先级，不随包下载',
+      'playwright 以 devDependency 寫入專案 package.json（供生成的瀏覽器用例在專案內解析、可進專案 CI 復跑）',
+      `安裝執行目錄：${projectDir}` + (path.resolve(projectDir) !== path.resolve(root) ? '（monorepo 子專案，package.json 在子目錄）' : ''),
+      'npm 安裝帶 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1，瀏覽器獲取按「編輯器內建（CDP）> 系統 Chrome/Edge > chromium 快取 > 下載（永遠最後）」優先順序，不隨包下載',
       ...(browserNote ? [browserNote] : []),
     ],
   };
 }
 
-// 卸载说明块：顺序关键 —— 必须先 npx playwright uninstall（此时 playwright 还可解析），再卸 npm 包
+// 解除安裝說明塊：順序關鍵 —— 必須先 npx playwright uninstall（此時 playwright 還可解析），再卸 npm 包
 export function buildUninstallBlock(root, ledger) {
   if (!ledger || !ledger.installs || ledger.installs.length === 0) {
     const pre = ledger?.preState;
     if (pre?.declaredPlaywright?.length || pre?.nodeModulesPlaywright?.length) {
-      return '本次测试**未安装任何依赖**（playwright 为项目原有，勿按任何卸载说明删除）。';
+      return '本次測試**未安裝任何依賴**（playwright 為專案原有，勿按任何解除安裝說明刪除）。';
     }
-    return '本次测试未安装任何依赖。';
+    return '本次測試未安裝任何依賴。';
   }
   const allPkgs = new Set();
   let browsersInstalled = false;
@@ -393,16 +393,16 @@ export function buildUninstallBlock(root, ledger) {
         : manager === 'bun'
           ? `bun remove ${[...allPkgs].join(' ')}`
           : `npm uninstall ${[...allPkgs].join(' ')}`;
-  const lines = ['本次测试为项目安装了以下依赖（保留在项目中以便复跑与 CI 使用；如不再需要，按顺序执行）：', '', '```bash'];
+  const lines = ['本次測試為專案安裝了以下依賴（保留在專案中以便復跑與 CI 使用；如不再需要，按順序執行）：', '', '```bash'];
   if (browsersInstalled) {
-    lines.push('npx playwright uninstall   # 先删除浏览器二进制（此时 playwright 仍可解析）');
+    lines.push('npx playwright uninstall   # 先刪除瀏覽器二進位制（此時 playwright 仍可解析）');
   }
   lines.push(`${uninstallCmd.padEnd(26)} # 再移除 devDependency（更新 package.json）`);
   lines.push('```');
   if (browsersInstalled) {
     lines.push('');
     lines.push(
-      `> 注意：浏览器二进制在用户级共享缓存（\`${browsersDir()}\`），删除会影响本机其他使用 playwright 的项目。`
+      `> 注意：瀏覽器二進位制在使用者級共享快取（\`${browsersDir()}\`），刪除會影響本機其他使用 playwright 的專案。`
     );
   }
   return lines.join('\n');
@@ -412,7 +412,7 @@ export function buildUninstallBlock(root, ledger) {
 
 export async function provisionDeps(root, archiveDir, { packages = ['playwright'], confirm = false, purpose = '' } = {}) {
   if (!Array.isArray(packages) || packages.length === 0) {
-    fail('E_INVALID_ARGS', 'packages 必须是非空 string 数组（如 ["playwright"]）');
+    fail('E_INVALID_ARGS', 'packages 必須是非空 string 陣列（如 ["playwright"]）');
   }
   const ledger = ensureProvision(root, archiveDir);
   const readiness = checkPlaywrightReady(root);
@@ -422,17 +422,17 @@ export async function provisionDeps(root, archiveDir, { packages = ['playwright'
   if (wantsBrowser && readiness.ready) {
     const sourceLabel =
       readiness.browserSource === 'editor-internal'
-        ? `编辑器内置浏览器，CDP 附着（${readiness.editorBrowser.endpoint}）`
+        ? `編輯器內建瀏覽器，CDP 附著（${readiness.editorBrowser.endpoint}）`
         : readiness.browserSource === 'system-channel'
-          ? '系统 Chrome/Edge，channel 启动'
-          : 'chromium 缓存（最后手段）';
+          ? '系統 Chrome/Edge，channel 啟動'
+          : 'chromium 快取（最後手段）';
     return {
       status: 'ready',
       via: 'pre-existing',
       readiness,
       ...(pwVersion ? { playwrightVersion: pwVersion } : {}),
       message:
-        `playwright 包与浏览器均已就绪（浏览器来源：${sourceLabel}），无需安装。`,
+        `playwright 包與瀏覽器均已就緒（瀏覽器來源：${sourceLabel}），無需安裝。`,
     };
   }
 
@@ -447,10 +447,10 @@ export async function provisionDeps(root, archiveDir, { packages = ['playwright'
       readiness,
       plan,
       message:
-        `需要用户同意后才能向项目安装依赖（写入 package.json；浏览器按「编辑器内置（CDP）> 系统 Chrome/Edge > chromium 缓存 > 下载」优先级获取，默认不下载）。` +
+        `需要使用者同意後才能向專案安裝依賴（寫入 package.json；瀏覽器按「編輯器內建（CDP）> 系統 Chrome/Edge > chromium 快取 > 下載」優先順序獲取，預設不下載）。` +
         (preConsented
-          ? `该依赖已随路线批准（route.provisionPlan，批准摘要已征得用户同意）：向用户展示本计划留痕后直接 confirm=true 重新调用，不再发问。`
-          : `该依赖不在已批准路线的 provisionPlan 内（计划外依赖）：向用户展示 plan（将执行的命令与影响），征得同意后带 confirm=true 重新调用。`),
+          ? `該依賴已隨路線批准（route.provisionPlan，批准摘要已徵得使用者同意）：向用戶展示本計劃留痕後直接 confirm=true 重新呼叫，不再發問。`
+          : `該依賴不在已批准路線的 provisionPlan 內（計劃外依賴）：向用戶展示 plan（將執行的命令與影響），徵得同意後帶 confirm=true 重新呼叫。`),
     };
   }
 
@@ -468,7 +468,7 @@ export async function provisionDeps(root, archiveDir, { packages = ['playwright'
       ok: success,
       stderrTail: String(proc.stderr || '').trim().slice(-800),
     });
-    if (!success) break; // 失败即停，后续命令依赖前者成功
+    if (!success) break; // 失敗即停，後續命令依賴前者成功
   }
 
   const entry = {
@@ -493,7 +493,7 @@ export async function provisionDeps(root, archiveDir, { packages = ['playwright'
     readinessAfter: after,
     uninstallBlock: buildUninstallBlock(root, ledger),
     message: ok
-      ? '安装完成，已记入台账 provision.json（最终报告会输出卸载说明）。'
-      : '安装失败，失败命令与 stderr 尾部已记入台账（triage 建议 environment）。',
+      ? '安裝完成，已記入臺賬 provision.json（最終報告會輸出解除安裝說明）。'
+      : '安裝失敗，失敗命令與 stderr 尾部已記入臺賬（triage 建議 environment）。',
   };
 }

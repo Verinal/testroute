@@ -1,7 +1,7 @@
-// Secrets 敏感信息扫描执行器（内置零依赖）：扫描项目文件中的密钥/令牌泄露模式。
-// 每个命中 = 一条 failed 用例（file:line 定位 + 打码片段）；干净扫描 = 一条 passed 证据用例
-// （名称带「N 个文件，0 命中」），否则报告里 0过/0败/0跳 分不清「扫了且干净」和「什么都没扫」。
-// 输出/依赖目录/测试产物跳过。误报（测试夹具、占位符）交给 triage 归因 test-bug，这里只负责"宁可多报、绝不漏报密钥"。
+// Secrets 敏感資訊掃描執行器（內建零依賴）：掃描專案檔案中的金鑰/令牌洩露模式。
+// 每個命中 = 一條 failed 用例（file:line 定位 + 打碼片段）；乾淨掃描 = 一條 passed 證據用例
+// （名稱帶「N 個檔案，0 命中」），否則報告裡 0過/0敗/0跳 分不清「掃了且乾淨」和「什麼都沒掃」。
+// 輸出/依賴目錄/測試產物跳過。誤報（測試夾具、佔位符）交給 triage 歸因 test-bug，這裡只負責"寧可多報、絕不漏報金鑰"。
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -20,17 +20,17 @@ const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES = 4000;
 const MAX_CASES = 100;
 
-// 命中模式：id 前缀 → 正则。命中值会被打码后再写入结果。
+// 命中模式：id 字首 → 正則。命中值會被打碼後再寫入結果。
 const PATTERNS = [
   { id: 'aws-key', re: /\bAKIA[0-9A-Z]{16}\b/g, label: 'AWS Access Key' },
-  { id: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/g, label: '私钥块' },
+  { id: 'private-key', re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/g, label: '私鑰塊' },
   { id: 'jwt', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, label: 'JWT 令牌' },
   { id: 'slack-token', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, label: 'Slack 令牌' },
-  { id: 'generic-secret', re: /\b(api[_-]?key|apikey|secret|password|passwd|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*["']([^"'\s]{8,})["']/gi, label: '硬编码凭据赋值', group: 2 },
-  { id: 'bearer', re: /\bBearer\s+[A-Za-z0-9_-]{20,}\b/g, label: '硬编码 Bearer 令牌' },
+  { id: 'generic-secret', re: /\b(api[_-]?key|apikey|secret|password|passwd|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*["']([^"'\s]{8,})["']/gi, label: '硬編碼憑據賦值', group: 2 },
+  { id: 'bearer', re: /\bBearer\s+[A-Za-z0-9_-]{20,}\b/g, label: '硬編碼 Bearer 令牌' },
 ];
 
-// 高置信的误报豁免：占位符 / 环境变量引用 / 文档示例
+// 高置信的誤報豁免：佔位符 / 環境變數引用 / 檔案示例
 const FALSE_POSITIVE = /process\.env|os\.environ|import\.meta\.env|getenv|YOUR[_A-Z]|your[-_]|example|placeholder|xxx+|<[^>]+>|\$\{|\{\{|\bchangeme\b|\bdummy\b|\btest[-_]?(key|secret|token|password)\b|xxxxxxxx|0123456789|dummy/i;
 
 function mask(secret) {
@@ -41,7 +41,7 @@ function mask(secret) {
 
 function isSensitiveEnvFile(root, rel) {
   const base = path.basename(rel);
-  // 范本档（.env.example/.env.sample/.env.template/.env.dist）设计上就该入库，不是泄露
+  // 範本檔（.env.example/.env.sample/.env.template/.env.dist）設計上就該入庫，不是洩露
   if (/^\.env\.(example|sample|template|dist)$/i.test(base)) return false;
   if (!/^\.env/i.test(base)) return false;
   try {
@@ -90,15 +90,15 @@ function finishScan(cases, note, scanned = 0) {
   const warnings = [];
   if (note) warnings.push(note);
   if (cases.length === 0) {
-    warnings.push('未发现密钥泄露模式（扫描 ≠ 安全保证：仅覆盖常见模式，不能替代人工审查）');
-    // 干净扫描出一条 passed 证据用例：计数从「0过/0败/0跳」变成「1过」，名称带扫描量，报告可读
+    warnings.push('未發現金鑰洩露模式（掃描 ≠ 安全保證：僅覆蓋常見模式，不能替代人工審查）');
+    // 乾淨掃描出一條 passed 證據用例：計數從「0過/0敗/0跳」變成「1過」，名稱帶掃描量，報告可讀
     cases.push({
       id: 'secrets::clean',
-      name: `密钥扫描（${scanned} 个文件，0 命中）`,
+      name: `金鑰掃描（${scanned} 個檔案，0 命中）`,
       file: '',
       status: 'passed',
       durationMs: null,
-      message: `扫描 ${scanned} 个文件未发现密钥泄露模式。扫描 ≠ 安全保证：仅覆盖常见模式，不能替代人工审查`,
+      message: `掃描 ${scanned} 個檔案未發現金鑰洩露模式。掃描 ≠ 安全保證：僅覆蓋常見模式，不能替代人工審查`,
     });
   }
   return {
@@ -107,7 +107,7 @@ function finishScan(cases, note, scanned = 0) {
       stdout: cases.map((c) => `${c.status === 'failed' ? 'FAIL' : 'PASS'} | ${c.name}: ${c.message}`).join('\n') + '\n',
       stderr: '',
       timedOut: false,
-      command: '(secrets 内置扫描)',
+      command: '(secrets 內建掃描)',
     },
     parsed: {
       suites: cases.length ? [{ name: 'secrets', cases }] : [],
@@ -121,11 +121,11 @@ function finishScan(cases, note, scanned = 0) {
 
 export const secrets = {
   id: 'secrets',
-  label: '密钥/敏感信息扫描',
+  label: '金鑰/敏感資訊掃描',
   artifactName: null,
 
   buildCommand() {
-    return null; // 内置扫描，无外部命令
+    return null; // 內建掃描，無外部命令
   },
 
   async run({ root }) {
@@ -136,7 +136,7 @@ export const secrets = {
       try {
         text = fs.readFileSync(abs, 'utf8');
       } catch {
-        continue; // 二进制/非 UTF-8 跳过
+        continue; // 二進位制/非 UTF-8 跳過
       }
       scanned++;
       if (/\u0000/.test(text.slice(0, 2000))) continue;
@@ -144,11 +144,11 @@ export const secrets = {
       if (isSensitiveEnvFile(root, rel)) {
         cases.push({
           id: `secrets::env-tracked::${rel}`,
-          name: `${rel}: .env 被 git 跟踪`,
+          name: `${rel}: .env 被 git 跟蹤`,
           file: rel,
           status: 'failed',
           durationMs: null,
-          message: '.env 文件被 git 跟踪（密钥会随仓库历史泄露）。应加入 .gitignore，仅保留 .env.example',
+          message: '.env 檔案被 git 跟蹤（金鑰會隨倉庫歷史洩露）。應加入 .gitignore，僅保留 .env.example',
         });
       }
 
@@ -168,10 +168,10 @@ export const secrets = {
               file: rel,
               status: 'failed',
               durationMs: null,
-              message: `第 ${i + 1} 行疑似 ${p.label}（已打码）: ${mask(raw)} —— 请核实；若为测试夹具/占位符，triage 归因 test-bug，并建议改用环境变量或假值模式（如 ${p.id === 'aws-key' ? 'AKIAIOSFODNN7EXAMPLE' : '占位符'}）`,
+              message: `第 ${i + 1} 行疑似 ${p.label}（已打碼）: ${mask(raw)} —— 請核實；若為測試夾具/佔位符，triage 歸因 test-bug，並建議改用環境變數或假值模式（如 ${p.id === 'aws-key' ? 'AKIAIOSFODNN7EXAMPLE' : '佔位符'}）`,
             });
             if (cases.length >= MAX_CASES) {
-              return finishScan(cases, `命中数达到上限 ${MAX_CASES}，已截断`, scanned);
+              return finishScan(cases, `命中數達到上限 ${MAX_CASES}，已截斷`, scanned);
             }
           }
         }
@@ -181,7 +181,7 @@ export const secrets = {
   },
 
   parse({ proc }) {
-    // run() 已返回结构化结果；直接命令行调用时按行数兜底
+    // run() 已返回結構化結果；直接命令列呼叫時按行數兜底
     const stdout = String(proc.stdout || '');
     const failed = (stdout.match(/^FAIL \|/gm) || []).length;
     if (failed === 0) return { suites: [], summary: emptySummary(), parseStatus: 'exit-code-only', artifacts: [], warnings: [] };

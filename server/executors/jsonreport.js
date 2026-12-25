@@ -20,10 +20,13 @@ export const vitest = {
   id: 'vitest',
   label: 'Vitest',
   artifactName: 'vitest-report.json',
-  buildCommand({ paths, outFile, command }) {
+  buildCommand({ paths, outFile, command, selectors, testPattern }) {
     if (command && String(command).trim()) return String(command).trim();
     const p = (paths || []).map(quote).join(' ');
-    return `npx --no-install vitest run ${p} --reporter=json --outputFile=${quote(outFile)}`.replace(/\s+/g, ' ').trim();
+    // 用例級單點：-t 是整輪全域匹配——單檔 file::selector 或 rerunFailed 的名稱交替模式（rerunPattern 優先）
+    const pattern = testPattern || (selectors && selectors.length === 1 ? selectors[0].selector : null);
+    const t = pattern ? ` -t ${quote(pattern)}` : '';
+    return `npx --no-install vitest run ${p}${t} --reporter=json --outputFile=${quote(outFile)}`.replace(/\s+/g, ' ').trim();
   },
   parse({ root, outFile, proc }) {
     const text = readOutFile(outFile);
@@ -39,10 +42,10 @@ export const vitest = {
           warnings: [],
         };
       } catch (e) {
-        return fallback(proc, `JSON 报告解析失败: ${e.message}`);
+        return fallback(proc, `JSON 報告解析失敗: ${e.message}`);
       }
     }
-    return fallback(proc, '未找到 JSON 报告文件（可能 vitest 不存在或版本不支持 --outputFile）');
+    return fallback(proc, '未找到 JSON 報告檔案（可能 vitest 不存在或版本不支援 --outputFile）');
   },
 };
 
@@ -51,10 +54,13 @@ export const jestAdapter = {
   id: 'jest',
   label: 'Jest',
   artifactName: 'jest-report.json',
-  buildCommand({ paths, outFile, command }) {
+  buildCommand({ paths, outFile, command, selectors, testPattern }) {
     if (command && String(command).trim()) return String(command).trim();
     const p = (paths || []).map(quote).join(' ');
-    return `npx --no-install jest --ci --passWithNoTests ${p} --json --outputFile=${quote(outFile)}`.replace(/\s+/g, ' ').trim();
+    // 用例級單點：-t 是整輪全域匹配——單檔 file::selector 或 rerunFailed 的名稱交替模式（rerunPattern 優先）
+    const pattern = testPattern || (selectors && selectors.length === 1 ? selectors[0].selector : null);
+    const t = pattern ? ` -t ${quote(pattern)}` : '';
+    return `npx --no-install jest --ci --passWithNoTests ${p}${t} --json --outputFile=${quote(outFile)}`.replace(/\s+/g, ' ').trim();
   },
   parse({ root, outFile, proc }) {
     const text = readOutFile(outFile);
@@ -70,10 +76,10 @@ export const jestAdapter = {
           warnings: [],
         };
       } catch (e) {
-        return fallback(proc, `JSON 报告解析失败: ${e.message}`);
+        return fallback(proc, `JSON 報告解析失敗: ${e.message}`);
       }
     }
-    return fallback(proc, '未找到 JSON 报告文件（可能 jest 未安装或 --outputFile 失败）');
+    return fallback(proc, '未找到 JSON 報告檔案（可能 jest 未安裝或 --outputFile 失敗）');
   },
 };
 
@@ -85,7 +91,7 @@ function fallback(proc, warning) {
     summary,
     parseStatus: 'exit-code-only',
     artifacts: [],
-    warnings: [warning, '已降级为 exit code 判定，用例级结果不可用'],
+    warnings: [warning, '已降級為 exit code 判定，用例級結果不可用'],
     _status: status,
   };
 }

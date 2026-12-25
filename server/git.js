@@ -1,4 +1,4 @@
-// git 变更识别（增量友好）：基于 git status --porcelain，含未跟踪文件。
+// git 變更識別（增量友好）：基於 git status --porcelain，含未跟蹤檔案。
 import { spawnSync } from 'node:child_process';
 import { SOURCE_EXTS, looksLikeTestFile } from './detect.js';
 
@@ -18,7 +18,7 @@ export function isGitRepo(root) {
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
-// 测试运行时的代码版本锚点：结果要能回答"这次全绿对应哪版代码"。
+// 測試執行時的程式碼版本錨點：結果要能回答"這次全綠對應哪版程式碼"。
 export function gitState(root) {
   if (!isGitRepo(root)) return null;
   const headRes = git(root, ['rev-parse', 'HEAD']);
@@ -32,14 +32,16 @@ export function gitState(root) {
   };
 }
 
-export function changedFiles(root) {
+// 全量變更解析（不截斷、含 untracked）：suggest_focus 的推薦依據——新加的功能檔往往是
+// untracked（??），與 hasTrackedChanges 的語義（untracked 不計）相反，不可複用。
+export function allChangedFiles(root) {
   if (!isGitRepo(root)) {
-    return { isRepo: false, branch: null, items: [], summary: { note: '不是 git 仓库，无法做增量分析' } };
+    return { isRepo: false, branch: null, items: [], summary: { note: '不是 git 倉庫，無法做增量分析' } };
   }
   const branchRes = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const status = git(root, ['status', '--porcelain=v1']);
   if (status.status !== 0) {
-    return { isRepo: true, branch: null, items: [], summary: { note: `git status 失败: ${status.stderr}` } };
+    return { isRepo: true, branch: null, items: [], summary: { note: `git status 失敗: ${status.stderr}` } };
   }
 
   const items = [];
@@ -54,15 +56,16 @@ export function changedFiles(root) {
       oldPath = rest.slice(0, rename.index).trim();
       rest = rename[1];
     }
-    items.push({ x, y, path: rest.replace(/^"|"$/g, ''), oldPath });
+    const item = { x, y, path: rest.replace(/^"|"$/g, ''), oldPath };
+    item.isTest = looksLikeTestFile(item.path);
+    item.isSource = SOURCE_EXTS.has(
+      item.path.includes('.') ? '.' + item.path.split('.').pop().toLowerCase() : ''
+    );
+    items.push(item);
   }
 
   const summary = { modified: 0, added: 0, deleted: 0, untracked: 0, renamed: 0, source: 0, tests: 0 };
   for (const it of items) {
-    it.isTest = looksLikeTestFile(it.path);
-    it.isSource = SOURCE_EXTS.has(
-      it.path.includes('.') ? '.' + it.path.split('.').pop().toLowerCase() : ''
-    );
     if (it.x === '?' || it.y === '?') summary.untracked++;
     else if (it.x === 'A' || it.y === 'A') summary.added++;
     else if (it.x === 'D' || it.y === 'D') summary.deleted++;
@@ -75,18 +78,28 @@ export function changedFiles(root) {
   return {
     isRepo: true,
     branch: String(branchRes.stdout || '').trim() || null,
-    // 宿主上下文预算：脏工作区可能上百条，内联只留前 50 条，全量由 git status 可随时再取
-    items: items.slice(0, 50),
-    truncated: items.length > 50,
+    items,
+    truncated: false,
     total: items.length,
     summary,
   };
 }
 
-// 全流程门禁用（scope=full 的 regression 纳入判定）：工作区是否存在「真实源码变更」。
-// 不走 changedFiles（items 截断 50 条，截断后无法可靠判定），直接全量 porcelain 逐行核对：
-// untracked（??）不计（测试产物/归档随时新增，不代表源码被改）；
-// 排除 test-archives/** 与 exclude 列表（provision 台账记录的安装/改动路径——playwright 安装自己触发的假阳性）。
+export function changedFiles(root) {
+  const full = allChangedFiles(root);
+  if (!full.isRepo) return full;
+  return {
+    ...full,
+    // 宿主上下文預算：髒工作區可能上百條，內聯只留前 50 條，全量由 git status 可隨時再取
+    items: full.items.slice(0, 50),
+    truncated: full.items.length > 50,
+  };
+}
+
+// 全流程門停用（scope=full 的 regression 納入判定）：工作區是否存在「真實原始碼變更」。
+// 不走 changedFiles（items 截斷 50 條，截斷後無法可靠判定），直接全量 porcelain 逐行核對：
+// untracked（??）不計（測試產物/歸檔隨時新增，不代表原始碼被改）；
+// 排除 test-archives/** 與 exclude 列表（provision 臺賬記錄的安裝/改動路徑——playwright 安裝自己觸發的假陽性）。
 export function hasTrackedChanges(root, exclude = []) {
   if (!isGitRepo(root)) return false;
   const status = git(root, ['status', '--porcelain=v1']);

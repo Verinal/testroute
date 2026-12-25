@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// 引擎身份（版本锚）：package.json 版本 + build-skill.mjs 同步时生成的 buildinfo.js（构建时间戳）。
-// 多宿主拷贝漂移的验尸依据——每份 result.json、init 事件与最终报告头都带这一行，
-// 归档因此能回答「这场 run 是哪份拷贝、什么版本跑的」（真实事故：三个宿主三份拷贝，全部自称 0.2.0，
-// 出事后只能靠 git log 和文件大小反推运行时引擎）。
+// 引擎身份（版本錨）：package.json 版本 + build-skill.mjs 同步時生成的 buildinfo.js（構建時間戳）。
+// 多宿主複製漂移的驗屍依據——每份 result.json、init 事件與最終報告頭都帶這一行，
+// 歸檔因此能回答「這場 run 是哪份複製、什麼版本跑的」（真實事故：三個宿主三份複製，全部自稱 0.2.0，
+// 出事後只能靠 git log 和檔案大小反推執行時引擎）。
 function readPkgVersion() {
   try {
     const pkgPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
@@ -20,7 +20,7 @@ let build = 'dev';
 try {
   ({ ENGINE_BUILD: build } = await import('./buildinfo.js'));
 } catch {
-  /* 仓库内开发运行：无 buildinfo.js（build-skill.mjs 组装可携包时才生成） */
+  /* 倉庫內開發執行：無 buildinfo.js（build-skill.mjs 組裝可攜包時才生成） */
 }
 
 export const ENGINE_VERSION = readPkgVersion();

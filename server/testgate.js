@@ -1,6 +1,6 @@
-// 测试脚本只读门禁（哈希锚定）：归档创建时对项目自有测试文件做 sha256 快照，
-// 阶段标 passed / finalize 前验证未被修改或删除。TestRoute 生成的用例一律进沙箱
-// （test-archives/<id>/sandbox/），不在此快照范围内 —— 项目自己的测试脚本对 testroute 只读。
+// 測試指令碼只讀門禁（雜湊錨定）：歸檔建立時對專案自有測試檔案做 sha256 快照，
+// 階段標 passed / finalize 前驗證未被修改或刪除。TestRoute 生成的用例一律進沙箱
+// （test-archives/<id>/sandbox/），不在此快照範圍內 —— 專案自己的測試指令碼對 testroute 只讀。
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -48,7 +48,7 @@ export function hashTestFiles(root) {
     try {
       files[rel] = sha256File(abs);
     } catch {
-      /* 不可读文件跳过（权限等），不阻塞归档 */
+      /* 不可讀檔案跳過（許可權等），不阻塞歸檔 */
     }
   }
   return files;
@@ -58,7 +58,7 @@ export function testGatePath(archiveDir) {
   return path.join(archiveDir, TESTGATE_FILE);
 }
 
-// 归档创建时调用：快照当前项目自有测试文件基线
+// 歸檔建立時呼叫：快照當前專案自有測試檔案基線
 export function snapshotTestGate(root, archiveDir) {
   const files = hashTestFiles(root);
   writeJson(testGatePath(archiveDir), {
@@ -66,7 +66,7 @@ export function snapshotTestGate(root, archiveDir) {
     capturedAt: nowIso(),
     root,
     fileCount: Object.keys(files).length,
-    truncatedNote: Object.keys(files).length >= MAX_FILES ? `扫描达到上限 ${MAX_FILES} 个测试文件，基线为抽样估计` : null,
+    truncatedNote: Object.keys(files).length >= MAX_FILES ? `掃描達到上限 ${MAX_FILES} 個測試檔案，基線為抽樣估計` : null,
     files,
   });
   return Object.keys(files).length;
@@ -76,10 +76,10 @@ export function loadTestGate(archiveDir) {
   return readJson(testGatePath(archiveDir));
 }
 
-// 验证基线未被修改/删除。新增文件不算违规（可能是用户自己的工作）。
+// 驗證基線未被修改/刪除。新增檔案不算違規（可能是使用者自己的工作）。
 export function verifyTestGate(root, archiveDir) {
   const baseline = loadTestGate(archiveDir);
-  if (!baseline) return { ok: true, enforced: false, modified: [], deleted: [], note: '无基线（旧归档），跳过验证' };
+  if (!baseline) return { ok: true, enforced: false, modified: [], deleted: [], note: '無基線（舊歸檔），跳過驗證' };
   const current = hashTestFiles(root);
   const modified = [];
   const deleted = [];
@@ -90,22 +90,22 @@ export function verifyTestGate(root, archiveDir) {
   return { ok: modified.length === 0 && deleted.length === 0, enforced: true, modified, deleted };
 }
 
-// 用户知情后显式确认变更（allowTestFileChanges=true）→ 重建基线，后续以此为准
+// 使用者知情後顯式確認變更（allowTestFileChanges=true）→ 重建基線，後續以此為準
 export function acknowledgeTestGate(root, archiveDir) {
   const count = snapshotTestGate(root, archiveDir);
   return { acknowledged: true, baselineRebuilt: true, fileCount: count };
 }
 
 export function gateViolationError(phaseId, violation) {
-  const fmt = (list) => list.slice(0, 20).join('\n  - ') + (list.length > 20 ? `\n  - …共 ${list.length} 个` : '');
+  const fmt = (list) => list.slice(0, 20).join('\n  - ') + (list.length > 20 ? `\n  - …共 ${list.length} 個` : '');
   const parts = [];
   if (violation.modified.length) parts.push(`被修改:\n  - ${fmt(violation.modified)}`);
-  if (violation.deleted.length) parts.push(`被删除:\n  - ${fmt(violation.deleted)}`);
+  if (violation.deleted.length) parts.push(`被刪除:\n  - ${fmt(violation.deleted)}`);
   return fail(
     'E_GATE',
-    `项目自有测试脚本被改动（门禁：测试脚本对 TestRoute 只读，生成的用例必须放沙箱 test-archives/<归档>/sandbox/）。` +
-      `${phaseId ? `阶段 "${phaseId}" 不能标 passed。` : '不能生成最终报告。'}\n` +
+    `專案自有測試指令碼被改動（門禁：測試指令碼對 TestRoute 只讀，生成的用例必須放沙箱 test-archives/<歸檔>/sandbox/）。` +
+      `${phaseId ? `階段 "${phaseId}" 不能標 passed。` : '不能生成最終報告。'}\n` +
       `${parts.join('\n')}\n` +
-      `请还原这些文件，或确认改动来自用户本人后，带 allowTestFileChanges=true / acknowledgeTestFileChanges=true 重新调用（将记录确认事件并重建基线）。`
+      `請還原這些檔案，或確認改動來自使用者本人後，帶 allowTestFileChanges=true / acknowledgeTestFileChanges=true 重新呼叫（將記錄確認事件並重建基線）。`
   );
 }

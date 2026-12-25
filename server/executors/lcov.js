@@ -1,11 +1,11 @@
-// LCOV 覆盖率解析。TestRoute 零依赖：覆盖率由目标项目自己产出（vitest/jest/pytest 配 lcov reporter），
-// 这里只负责把 lcov.info 解析成规范化结构，挂到 TestResult.coverage 与最终报告。
+// LCOV 覆蓋率解析。TestRoute 零依賴：覆蓋率由目標專案自己產出（vitest/jest/pytest 配 lcov reporter），
+// 這裡只負責把 lcov.info 解析成規範化結構，掛到 TestResult.coverage 與最終報告。
 import path from 'node:path';
 import fs from 'node:fs';
 import { fail } from '../validate.js';
 import { toPosix } from '../paths.js';
 
-const MAX_FILES = 200; // result.json 只留前 200 个文件，全量数据在 lcov 源文件里
+const MAX_FILES = 200; // result.json 只留前 200 個檔案，全量資料在 lcov 原始檔裡
 
 function pct(found, hit) {
   if (!found || found <= 0) return null;
@@ -60,7 +60,7 @@ export function parseLcov(lcovText, root) {
   return { totals, files };
 }
 
-// 解析 coverageFile 参数（相对 root 或绝对路径）。缺省时自动探测常见位置；显式给了但不存在 → 报错。
+// 解析 coverageFile 引數（相對 root 或絕對路徑）。預設時自動探測常見位置；顯式給了但不存在 → 報錯。
 export function resolveCoverageFile(root, coverageFile = '') {
   const explicit = coverageFile && String(coverageFile).trim();
   const candidates = explicit
@@ -70,7 +70,7 @@ export function resolveCoverageFile(root, coverageFile = '') {
   if (!found && explicit) {
     fail(
       'E_NOT_FOUND',
-      `coverageFile 不存在: ${explicit}（相对于 root 或绝对路径，LCOV 格式；如 vitest --coverage 产出的 coverage/lcov.info）`
+      `coverageFile 不存在: ${explicit}（相對於 root 或絕對路徑，LCOV 格式；如 vitest --coverage 產出的 coverage/lcov.info）`
     );
   }
   return found || null;
@@ -88,6 +88,6 @@ export function applyCoverage(result, { root, coveragePath }) {
   };
   if (files.length > MAX_FILES) {
     result.warnings = result.warnings || [];
-    result.warnings.push(`coverage 文件数 ${files.length} 超过 ${MAX_FILES}，result.json 已截断（全量数据见 ${result.coverage.source}）`);
+    result.warnings.push(`coverage 檔案數 ${files.length} 超過 ${MAX_FILES}，result.json 已截斷（全量資料見 ${result.coverage.source}）`);
   }
 }

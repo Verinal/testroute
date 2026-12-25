@@ -1,28 +1,28 @@
 #!/usr/bin/env node
-// TestRoute 可携 CLI 入口——与 server/index.js（MCP stdio）共用同一套工具层，
-// 让宿主不经 MCP 注册、直接用 Bash 调用 13 个测试领域工具。
+// TestRoute 可攜 CLI 入口——與 server/index.js（MCP stdio）共用同一套工具層，
+// 讓宿主不經 MCP 註冊、直接用 Bash 呼叫 18 個測試領域工具。
 // 用法:
-//   node cli.js <tool> [--root <项目根>] [--args '<json>' | --args @<args.json>] [--list]
-//   <tool> 可写短名（scan_project）或全名（testroute_scan_project）。
-//   复杂参数（route 对象、含中文/嵌套结构）建议写进 JSON 档用 --args @file 传入，
-//   避免 Windows shell 引号转义问题；参数档放系统暂存目录或归档内，不要落项目根。
-// stdout: 工具载荷原文（与 MCP 返回的 text 完全一致）；日志/错误走 stderr。
-// 退出码: 0=成功  1=工具错误（[E_*] 前缀，报错文本即正确出路）  2=用法错误
+//   node cli.js <tool> [--root <專案根>] [--args '<json>' | --args @<args.json>] [--list]
+//   <tool> 可寫短名（scan_project）或全名（testroute_scan_project）。
+//   複雜引數（route 物件、含中文/巢狀結構）建議寫進 JSON 檔用 --args @file 傳入，
+//   避免 Windows shell 引號轉義問題；引數檔放系統暫存目錄或歸檔內，不要落專案根。
+// stdout: 工具載荷原文（與 MCP 返回的 text 完全一致）；日誌/錯誤走 stderr。
+// 退出碼: 0=成功  1=工具錯誤（[E_*] 字首，報錯文本即正確出路）  2=用法錯誤
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOOL_DEFS, callTool } from './server/tools.js';
 import { engineLabel } from './server/version.js';
 
-const USAGE = `TestRoute CLI（零依赖，Node >=18）
+const USAGE = `TestRoute CLI（零依賴，Node >=18）
 用法:
-  node cli.js <tool> [--root <项目根>] [--args '<json>' | --args @<args.json>] [--list]
+  node cli.js <tool> [--root <專案根>] [--args '<json>' | --args @<args.json>] [--list]
 示例:
   node cli.js scan_project --root "D:/my-project"
   node cli.js get_route --root "D:/my-project"
   node cli.js save_route --root "D:/my-project" --args @route-args.json
   node cli.js --list
-退出码: 0=成功 1=工具错误([E_*]) 2=用法错误`;
+退出碼: 0=成功 1=工具錯誤([E_*]) 2=用法錯誤`;
 
 function die(message, code = 2) {
   process.stderr.write(`${message}\n`);
@@ -39,7 +39,7 @@ function parseArgv(argv) {
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a === '--version' || a === '-v') opts.version = true;
     else if (!opts.tool && !a.startsWith('--')) opts.tool = a;
-    else die(`未知参数: ${a}\n${USAGE}`);
+    else die(`未知引數: ${a}\n${USAGE}`);
   }
   return opts;
 }
@@ -49,7 +49,7 @@ function readArgsJson(spec) {
   let text;
   if (spec.startsWith('@')) {
     const file = path.resolve(spec.slice(1));
-    if (!fs.existsSync(file)) die(`--args 指向的文件不存在: ${file}`);
+    if (!fs.existsSync(file)) die(`--args 指向的檔案不存在: ${file}`);
     text = fs.readFileSync(file, 'utf8');
   } else {
     text = spec;
@@ -57,7 +57,7 @@ function readArgsJson(spec) {
   try {
     const parsed = JSON.parse(text);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      die('--args 必须是 JSON 对象');
+      die('--args 必須是 JSON 物件');
     }
     return parsed;
   } catch (e) {
@@ -68,7 +68,7 @@ function readArgsJson(spec) {
 async function main() {
   const opts = parseArgv(process.argv.slice(2));
 
-  // 版本锚：每次调用都在 stderr 报引擎身份——多宿主拷贝漂移当场可见，不用等验尸
+  // 版本錨：每次呼叫都在 stderr 報引擎身份——多宿主複製漂移當場可見，不用等驗屍
   process.stderr.write(`[testroute] ${engineLabel()}\n`);
 
   if (opts.version) {
@@ -84,9 +84,9 @@ async function main() {
     return;
   }
 
-  if (opts.help || !opts.tool) die(`${USAGE}\n（--list 查看全部工具）`);
+  if (opts.help || !opts.tool) die(`${USAGE}\n（--list 檢視全部工具）`);
 
-  // 短名/全名都接受；参数合并顺序：args 文件/内联 → --root 显式覆盖
+  // 短名/全名都接受；引數合併順序：args 檔案/內聯 → --root 顯式覆蓋
   const name = opts.tool.startsWith('testroute_') ? opts.tool : `testroute_${opts.tool}`;
   if (!TOOL_DEFS.some((t) => t.name === name)) {
     die(`未知工具: ${opts.tool}\n可用工具:\n${TOOL_DEFS.map((t) => `  ${t.name.replace(/^testroute_/, '')}`).join('\n')}`);
@@ -108,7 +108,7 @@ async function main() {
 
 const selfDir = path.dirname(fileURLToPath(import.meta.url));
 if (!fs.existsSync(path.join(selfDir, 'server', 'tools.js'))) {
-  die(`可携包不完整：缺 ${path.join(selfDir, 'server', 'tools.js')}\n请重新构建（仓库内 node scripts/build-skill.mjs）或复制完整目录。`);
+  die(`可攜包不完整：缺 ${path.join(selfDir, 'server', 'tools.js')}\n請重新構建（倉庫內 node scripts/build-skill.mjs）或複製完整目錄。`);
 }
 
 main();

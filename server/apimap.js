@@ -1,11 +1,12 @@
-// API 端点面盘点：静态解析源码里的路由定义（FastAPI/Flask/Express/Fastify/Koa）+ OpenAPI 文档，
-// 给路线规划提供「必须覆盖的端点清单」（save_route 深度门禁的基准），给最终报告提供「盘点 vs 实测」覆盖对照。
-// 零依赖正则解析；识别不了就少报——宁缺勿错（误报端点会变成永远测不到的假覆盖缺口）。
+// API 端點面盤點：靜態解析原始碼裡的路由定義（Python: FastAPI/Flask；Node: Express/Fastify/Koa；
+// Java: Spring @*Mapping；TS: NestJS 裝飾器；Go: Gin/chi/echo/標準庫 HandleFunc）+ OpenAPI 檔案，
+// 給路線規劃提供「必須覆蓋的端點清單」（save_route 深度門禁的基準），給最終報告提供「盤點 vs 實測」覆蓋對照。
+// 零依賴正則解析；識別不了就少報——寧缺勿錯（誤報端點會變成永遠測不到的假覆蓋缺口）。
 import path from 'node:path';
 import fs from 'node:fs';
 import { readJson } from './paths.js';
 
-export const APIMAP_MAX_FILES = 1500; // 读取上限（按 detect walk 的顺序取前 N 个源码文件）
+export const APIMAP_MAX_FILES = 1500; // 讀取上限（按 detect walk 的順序取前 N 個原始碼檔案）
 export const APIMAP_MAX_ENDPOINTS = 3000;
 const MAX_FILE_BYTES = 512 * 1024;
 
@@ -14,12 +15,16 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'
 const OPENAPI_FILE_RE = /(^|\/)(openapi|swagger)\.json$/i;
 const PY_SOURCE_RE = /\.py$/i;
 const JS_SOURCE_RE = /\.[cm]?[jt]sx?$/i;
+const JAVA_SOURCE_RE = /\.java$/i;
+const GO_SOURCE_RE = /\.go$/i;
 
-// 端点键规范化：METHOD 大写、去 query、路径参数折叠为 {p}
-//（具名参数 {id} / Flask <int:id> / ObjectId / UUID / 纯数字段都归并为 {p}，让「声明路径」与「实测路径」可对上）
+// 端點鍵規範化：METHOD 大寫、去 query、去尾斜線、路徑引數摺疊為 {p}
+//（具名引數 {id} / Flask <int:id> / Express :id / ObjectId / UUID / 純數字段 / 前端模板字面 ${id}、{{id}}
+// 都歸併為 {p}，讓「宣告路徑」與「實測路徑」可對上——後端 :id 與前端 ${logId}、帶不帶尾斜線是同一個端點）
 function collapseSeg(seg) {
   if (/^\{.+\}$/.test(seg) || /^<[^<>]+>$/.test(seg)) return '{p}';
-  if (/^[:*]/.test(seg)) return '{p}'; // Express/Fastify/Koa 参数段 :id / *path
+  if (/^[:*]/.test(seg)) return '{p}'; // Express/Fastify/Koa 引數段 :id / *path
+  if (seg.includes('${') || seg.includes('{{')) return '{p}'; // JS/Handlebars 模板字面插值段
   if (/^[0-9a-f]{24}$/i.test(seg)) return '{p}';
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return '{p}';
   if (/^\d+$/.test(seg)) return '{p}';
@@ -29,11 +34,12 @@ function collapseSeg(seg) {
 export function normalizeEndpoint(method, rawPath) {
   let p = String(rawPath || '').split('?')[0].trim() || '/';
   if (!p.startsWith('/')) p = '/' + p;
+  if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1); // 尾斜線正規化：/api/x/ 與 /api/x 同鍵
   const m = String(method || 'GET').toUpperCase();
   return `${m} ${p.split('/').map(collapseSeg).join('/')}`;
 }
 
-// 从 e2e 声明式步骤推导覆盖端点（URL 里的 {{变量}} 插值段视为路径参数）
+// 從 e2e 宣告式步驟推導覆蓋端點（URL 裡的 {{變數}} 插值段視為路徑引數）
 export function endpointsFromE2eSteps(steps) {
   const keys = new Set();
   for (const s of Array.isArray(steps) ? steps : []) {
@@ -49,11 +55,11 @@ export function endpointsFromE2eSteps(steps) {
   return [...keys].sort();
 }
 
-// 读取沙箱脚本写入的 API 覆盖清单（run_tests 通过环境变量 TESTROUTE_COVERAGE_FILE 告知落点）。
-// 接受两种形态：字符串数组（"GET /api/x" 或 "GET/api/x"）或对象数组（{method, path, kinds?: [...]}）；
-// 也接受 { endpoints: [...] } 包一层。无法解析返回 null。
-// 返回 { keys: string[], kinds: { "<METHOD /path>": [kind...] } }——kinds 标记该端点被哪类深度用例触及
-//（functional/negative/boundary/authz），finalize 覆盖矩阵据此判定「每个端点的每类必需用例」是否齐备。
+// 讀取沙箱指令碼寫入的 API 覆蓋清單（run_tests 通過環境變數 TESTROUTE_COVERAGE_FILE 告知落點）。
+// 接受兩種形態：字串陣列（"GET /api/x" 或 "GET/api/x"）或物件陣列（{method, path, kinds?: [...]}）；
+// 也接受 { endpoints: [...] } 包一層。無法解析返回 null。
+// 返回 { keys: string[], kinds: { "<METHOD /path>": [kind...] } }——kinds 標記該端點被哪類深度用例觸及
+//（functional/negative/boundary/authz），finalize 覆蓋矩陣據此判定「每個端點的每類必需用例」是否齊備。
 export function readApiCoverageFile(file) {
   let raw;
   try {
@@ -105,7 +111,7 @@ function addEndpoint(map, { method, path, module, file, line, auth, hasBody, has
   if (!HTTP_METHODS.includes(m) && m !== 'WS') return;
   if (!path) return;
   let p = String(path).split('?')[0].trim();
-  if (!p.startsWith('/')) p = p ? '/' + p : '/'; // FastAPI @router.get("") → 仅 prefix（或根）
+  if (!p.startsWith('/')) p = p ? '/' + p : '/'; // FastAPI @router.get("") → 僅 prefix（或根）
   const key = `${m} ${p}`;
   if (!map.has(key)) {
     const ep = { method: m, path: p, module: module || '-', file: file || '-', line: line || 0, auth: auth || 'unknown' };
@@ -146,7 +152,7 @@ function parsePython(content, rel, map) {
   }
 }
 
-// Node：Express/Fastify/Koa 风格 app|router|api|server.get(“/p”, …)（use/all 太泛，不识别）
+// Node：Express/Fastify/Koa 風格 app|router|api|server.get(“/p”, …)（use/all 太泛，不識別）
 function parseNode(content, rel, map) {
   const module = path.basename(path.dirname(rel)) !== '.' && /routes?|api|controller/i.test(path.dirname(rel))
     ? path.basename(rel, path.extname(rel))
@@ -157,6 +163,83 @@ function parseNode(content, rel, map) {
       ? 'protected'
       : 'unknown';
     addEndpoint(map, { method: m[1], path: m[2], module, file: rel, line: lineOf(content, m.index), auth });
+  }
+}
+
+// 字首拼接：class/controller 字首 + 路徑，保證以 / 開頭、不重複斜槓、無尾斜槓（@Get() 空路徑 → 字首本身）
+function joinPrefix(prefix, p) {
+  const a = String(prefix || '').replace(/\/+$/, '');
+  const b = String(p || '');
+  let joined = (a + (b.startsWith('/') ? b : `/${b}`)).replace(/\/{2,}/g, '/');
+  if (joined.length > 1) joined = joined.replace(/\/+$/, '');
+  return joined || '/';
+}
+
+// Java Spring：類級 @RequestMapping("prefix") + @GetMapping/@PostMapping/... 或方法級 @RequestMapping(value, method=)
+// 方法級 @RequestMapping 不帶 method= 時跳過（按 GET 記會誤報；寧缺勿錯），多方法陣列同理
+function parseSpring(content, rel, map) {
+  const module = path.basename(rel, path.extname(rel));
+  const lines = content.split('\n');
+  let classPrefix = '';
+  let pendingPrefix = '';
+  let pendingPrefixLine = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const sm = /@(Get|Post|Put|Patch|Delete|Head|Options)Mapping\b\s*(?:\(\s*(?:value\s*=\s*)?["']?([^"')]*?)["']?\s*\))?/.exec(line);
+    if (sm) {
+      const rest = lines.slice(i, i + 6).join('\n');
+      const auth = /@PreAuthorize|@Secured|@RolesAllowed/.test(rest) ? 'protected' : 'unknown';
+      addEndpoint(map, { method: sm[1].toUpperCase(), path: joinPrefix(classPrefix, sm[2] ?? ''), module, file: rel, line: i + 1, auth });
+      continue;
+    }
+    const mm = /@RequestMapping\s*\([^)]*method\s*=\s*RequestMethod\.(\w+)/.exec(line);
+    if (mm) {
+      const vm = /@RequestMapping\s*\(\s*(?:value\s*=\s*)?["']([^"']*)["']/.exec(line);
+      addEndpoint(map, { method: mm[1].toUpperCase(), path: joinPrefix(classPrefix, vm ? vm[1] : ''), module, file: rel, line: i + 1, auth: 'unknown' });
+      continue;
+    }
+    const reqm = /@RequestMapping\s*\(\s*(?:value\s*=\s*)?["']([^"']*)["']/.exec(line);
+    if (reqm) {
+      pendingPrefix = reqm[1];
+      pendingPrefixLine = i;
+    }
+    if (/\b(?:public\s+|final\s+|abstract\s+)*class\s+\w+/.test(line) && pendingPrefixLine >= 0 && i - pendingPrefixLine <= 4) {
+      classPrefix = pendingPrefix; // 類級字首（@RequestMapping 緊鄰 class 宣告）
+      pendingPrefix = '';
+      pendingPrefixLine = -1;
+    }
+  }
+}
+
+// NestJS：@Controller('prefix') + @Get('sub') 裝飾器（TS 檔案可能與 Express 風格共存，兩者疊加無害）
+// 鑑權啟發式與 parseNode 同一尺度：裝飾器後 300 字元內有 guards/AuthGuard 才記 protected（寧缺勿錯，避免假 authz 缺口）
+function parseNest(content, rel, map) {
+  if (!/@Controller\s*\(/.test(content)) return;
+  const module = path.basename(rel, path.extname(rel)).replace(/\.controller$/i, '');
+  const cm = /@Controller\s*\(\s*["']([^"']*)["']\s*\)/.exec(content);
+  const prefix = cm ? cm[1] : '';
+  for (const m of content.matchAll(/@(All|Get|Post|Put|Patch|Delete|Head|Options)\s*\(\s*["']?([^"')]*?)["']?\s*\)/g)) {
+    if (m[1].toUpperCase() === 'ALL') continue; // @All 不對映具體方法，寧缺勿錯
+    const verb = m[1].toUpperCase();
+    const auth = /UseGuards|AuthGuard|Roles\(/.test(content.slice(m.index, m.index + 300)) ? 'protected' : 'unknown';
+    addEndpoint(map, { method: verb, path: joinPrefix(prefix, m[2]), module, file: rel, line: lineOf(content, m.index), auth });
+  }
+}
+
+// Go：Gin/chi/echo 等 r.GET("/p", h) 風格（方法名大寫）+ 標準庫 http.HandleFunc("/p", h)（Handle* 不分方法，按 GET 記）
+// 變數名不限（r/router/e/api/group 都行），但路徑必須以 / 開頭（過濾 cfg.Get(...) 之類的非路由呼叫）
+// Group 字首不 join（g := r.Group("/api") 與路由註冊分離，靜態拼不準）——寧缺勿錯，少報不誤報
+function parseGo(content, rel, map) {
+  const module = path.basename(rel, path.extname(rel));
+  for (const m of content.matchAll(/\.\s*(get|post|put|patch|delete|head|options|handle|handlefunc)\s*\(\s*"([^"]+)"/gi)) {
+    const p = m[2];
+    if (!p.startsWith('/')) continue;
+    const upper = m[1].toUpperCase();
+    const method = upper === 'HANDLE' || upper === 'HANDLEFUNC' ? 'GET' : upper;
+    const auth = /requireAuth|authenticate|verifyToken|passport|isAuth|authMiddleware/i.test(content.slice(m.index, m.index + 300))
+      ? 'protected'
+      : 'unknown';
+    addEndpoint(map, { method, path: p, module, file: rel, line: lineOf(content, m.index), auth });
   }
 }
 
@@ -184,7 +267,7 @@ function parseOpenApi(content, rel, map) {
   }
 }
 
-// 主入口：root + 相对路径清单（来自 detect.walk）→ { total, protectedCount, modules[], endpoints[], sources[] }
+// 主入口：root + 相對路徑清單（來自 detect.walk）→ { total, protectedCount, modules[], endpoints[], sources[] }
 export function scanApiSurface(root, relFiles) {
   const map = new Map();
   const sources = new Set();
@@ -197,15 +280,17 @@ export function scanApiSurface(root, relFiles) {
       sources.add(`openapi:${rel}`);
       read++;
     } catch {
-      /* 读不了就跳过 */
+      /* 讀不了就跳過 */
     }
   }
   for (const rel of relFiles) {
     if (read >= APIMAP_MAX_FILES || map.size >= APIMAP_MAX_ENDPOINTS) break;
     const isPy = PY_SOURCE_RE.test(rel);
     const isJs = JS_SOURCE_RE.test(rel);
-    if (!isPy && !isJs) continue;
-    if (/(^|\/)(node_modules|dist|build|\.venv|venv|__pycache__)\//.test(rel)) continue;
+    const isJava = JAVA_SOURCE_RE.test(rel);
+    const isGo = GO_SOURCE_RE.test(rel);
+    if (!isPy && !isJs && !isJava && !isGo) continue;
+    if (/(^|\/)(node_modules|dist|build|\.venv|venv|__pycache__|target|vendor)\//.test(rel)) continue;
     try {
       const abs = path.join(root, rel);
       const st = fs.statSync(abs);
@@ -214,10 +299,20 @@ export function scanApiSurface(root, relFiles) {
       read++;
       const before = map.size;
       if (isPy) parsePython(content, rel, map);
-      else parseNode(content, rel, map);
-      if (map.size > before) sources.add(isPy ? 'python-decorators' : 'node-route-calls');
+      else if (isJava) parseSpring(content, rel, map);
+      else if (isGo) parseGo(content, rel, map);
+      else {
+        parseNode(content, rel, map);
+        parseNest(content, rel, map); // TS/JS 裝飾器風格（NestJS）與 Express 風格疊加，識別不了就少報
+      }
+      if (map.size > before) {
+        if (isPy) sources.add('python-decorators');
+        else if (isJava) sources.add('spring-annotations');
+        else if (isGo) sources.add('go-route-calls');
+        else sources.add(/@Controller\s*\(/.test(content) ? 'nestjs-decorators' : 'node-route-calls');
+      }
     } catch {
-      /* 读不了就跳过 */
+      /* 讀不了就跳過 */
     }
   }
 
@@ -242,22 +337,54 @@ export function scanApiSurface(root, relFiles) {
   };
 }
 
-// API 端点面数据源：优先归档里的 project-map.json（scan_project 在归档存在时写入），
-// 缺失时对项目根现场扫描兜底（scan_project 常在 init_archive 之前调用，归档里没有地图是常态而非异常）。
-// save_route 深度门禁、run_tests 覆盖警告、finalize 覆盖对照都用它；读不到（无源码可扫）返回 null。
+// finalize 覆蓋對照的 focus 過濾：按已批准的 focusResolved 快照把盤點縮到點選範圍。
+// 只縮宣告過的維度（endpointKeys 非空才縮端點、pagePaths 非空才縮頁面），modules/計數按過濾後重算——
+// focus 後端點數可以 <5，呼叫方（finalize）須對 focus 模式無視盤點閾值照算矩陣。
+export function applyFocusToSurface(surface, focusResolved) {
+  if (!surface || !focusResolved || typeof focusResolved !== 'object') return surface;
+  const keys = Array.isArray(focusResolved.endpointKeys) ? focusResolved.endpointKeys : [];
+  const pageSel = Array.isArray(focusResolved.pagePaths) ? focusResolved.pagePaths : [];
+  const apiFocus = keys.length > 0 && Array.isArray(surface.endpoints);
+  const pageFocus = pageSel.length > 0 && Array.isArray(surface.pages);
+  if (!apiFocus && !pageFocus) return surface;
+  const filtered = { ...surface };
+  if (apiFocus) {
+    const endpoints = surface.endpoints.filter((e) => keys.includes(`${e.method} ${e.path}`));
+    const byModule = new Map();
+    for (const e of endpoints) {
+      const m = byModule.get(e.module) || { name: e.module, file: e.file, count: 0 };
+      m.count++;
+      byModule.set(e.module, m);
+    }
+    filtered.endpoints = endpoints;
+    filtered.total = endpoints.length;
+    filtered.protectedCount = endpoints.filter((e) => e.auth === 'protected').length;
+    filtered.publicCount = endpoints.filter((e) => e.auth === 'public').length;
+    filtered.modules = [...byModule.values()].sort((a, b) => b.count - a.count);
+  }
+  if (pageFocus) {
+    filtered.pages = surface.pages.filter((p) => pageSel.includes(p.path));
+    filtered.total = filtered.pages.length;
+  }
+  return filtered;
+}
+
+// API 端點面資料來源：優先歸檔裡的 project-map.json（scan_project 在歸檔存在時寫入），
+// 缺失時對專案根現場掃描兜底（scan_project 常在 init_archive 之前呼叫，歸檔裡沒有地圖是常態而非異常）。
+// save_route 深度門禁、run_tests 覆蓋警告、finalize 覆蓋對照都用它；讀不到（無原始碼可掃）返回 null。
 export function loadApiSurface(root, archiveDir) {
   try {
     const mapPath = path.join(archiveDir, 'project-map.json');
     if (fs.existsSync(mapPath)) {
       const map = readJson(mapPath);
       if (map?.apiSurface?.endpoints?.length) return map.apiSurface;
-      if (map?.apiSurface && map.apiSurface.total === 0) return null; // 已扫描确认无 API
+      if (map?.apiSurface && map.apiSurface.total === 0) return null; // 已掃描確認無 API
     }
   } catch {
-    /* 地图缺失/损坏 → 现场扫描 */
+    /* 地圖缺失/損壞 → 現場掃描 */
   }
   try {
-    // 归档里的沙箱/运行产物不该计入盘点：现场扫描时排除 test-archives
+    // 歸檔裡的沙箱/執行產物不該計入盤點：現場掃描時排除 test-archives
     const relFiles = [];
     const visit = (dir, depth) => {
       if (depth > 12 || relFiles.length >= 8000) return;
@@ -291,12 +418,12 @@ const IGNORE_SCAN_DIRS = new Set([
   '.next', '.nuxt', '.pytest_cache', '.mypy_cache', 'site-packages', '.tox',
 ]);
 
-// ---- 覆盖对照：盘点（基准）vs 实测（沙箱脚本/e2e steps 上报的端点）----
+// ---- 覆蓋對照：盤點（基準）vs 實測（沙箱指令碼/e2e steps 上報的端點）----
 
-// 宽松匹配：逐段对齐，长度相同但某段不一致时，该段若不是任何盘点路径的静态段则视为参数化段；
-// 处理「盘点 /collections/{col_id}/recipes」 vs 实测 /collections/665f…/recipes 之外的场景
-//（如盘点里带具体命名、实测里是任意 id——collapseSeg 已覆盖 ObjectId/UUID/数字，这里兜底剩余形态）。
-// 导出给 finalize 的豁免匹配复用（coverageWaiver 写具体 id 也能对上 {p} 缺口）。
+// 寬鬆匹配：逐段對齊，長度相同但某段不一致時，該段若不是任何盤點路徑的靜態段則視為引數化段；
+// 處理「盤點 /collections/{col_id}/recipes」 vs 實測 /collections/665f…/recipes 之外的場景
+//（如盤點裡帶具體命名、實測裡是任意 id——collapseSeg 已覆蓋 ObjectId/UUID/數字，這裡兜底剩餘形態）。
+// 匯出給 finalize 的豁免匹配複用（coverageWaiver 寫具體 id 也能對上 {p} 缺口）。
 export function looseMatch(coverKey, invKey, invStaticSegs) {
   const cPath = coverKey.slice(coverKey.indexOf(' ') + 1);
   const iPath = invKey.slice(invKey.indexOf(' ') + 1);
@@ -312,7 +439,7 @@ export function looseMatch(coverKey, invKey, invStaticSegs) {
   return true;
 }
 
-// 返回 { total, covered, pct, uncovered[], modules[] }。full=true 时 uncovered 不截断。
+// 返回 { total, covered, pct, uncovered[], modules[] }。full=true 時 uncovered 不截斷。
 export function coverageAgainstInventory(inventory, coveredKeys, { full = false } = {}) {
   const inv = Array.isArray(inventory?.endpoints) ? inventory.endpoints : [];
   const covered = new Set((coveredKeys || []).map(String));
@@ -347,8 +474,8 @@ export function coverageAgainstInventory(inventory, coveredKeys, { full = false 
     byModule.set(e.module, m);
   });
   const cap = full ? Infinity : 40;
-  // covered 按盘点条目数计（total - uncovered），不用 hit.size——盘点内近重复键（尾斜杠/同名参数
-  // 两种写法）会被 Set 去重，hit.size 少计成假缺口（真实案例：125 端点全测了却报 122/125）。
+  // covered 按盤點條目數計（total - uncovered），不用 hit.size——盤點內近重複鍵（尾斜槓/同名引數
+  // 兩種寫法）會被 Set 去重，hit.size 少計成假缺口（真實案例：125 端點全測了卻報 122/125）。
   const coveredCount = inv.length - uncoveredPairs.length;
   return {
     total: inv.length,
@@ -360,14 +487,14 @@ export function coverageAgainstInventory(inventory, coveredKeys, { full = false 
   };
 }
 
-// ---------- 端点 × 用例深度矩阵（全流程覆盖门禁的判定基准）----------
-// "全流程测过"不只是"端点被触及过"：每个端点按其输入面/鉴权标记还欠着哪几类深度用例
-//（负向/边界/越权），必须可判定、可列缺口。工具层判定，不依赖 LLM 自觉。
+// ---------- 端點 × 用例深度矩陣（全流程覆蓋門禁的判定基準）----------
+// "全流程測過"不只是"端點被觸及過"：每個端點按其輸入面/鑑權標記還欠著哪幾類深度用例
+//（負向/邊界/越權），必須可判定、可列缺口。工具層判定，不依賴 LLM 自覺。
 
-// 深度用例种类：functional=正常主流程 / negative=非法输入 / boundary=极值 / authz=越权
+// 深度用例種類：functional=正常主流程 / negative=非法輸入 / boundary=極值 / authz=越權
 export const COVERAGE_KINDS = ['functional', 'negative', 'boundary', 'authz'];
 
-// 端点输入面：body（有请求体）/ path（路径参数）/ query（查询参数）/ none（无输入面——负向/边界对它没有意义）
+// 端點輸入面：body（有請求體）/ path（路徑引數）/ query（查詢引數）/ none（無輸入面——負向/邊界對它沒有意義）
 export function endpointInput(ep) {
   const key = normalizeEndpoint(ep?.method, ep?.path);
   const method = key.split(' ')[0];
@@ -378,8 +505,8 @@ export function endpointInput(ep) {
   return 'none';
 }
 
-// 每个端点必需的深度用例种类：
-// functional 恒必需；有输入面（body/path/query）→ negative + boundary；受保护端点 → authz
+// 每個端點必需的深度用例種類：
+// functional 恆必需；有輸入面（body/path/query）→ negative + boundary；受保護端點 → authz
 export function requiredKindsFor(ep) {
   const req = ['functional'];
   if (endpointInput(ep) !== 'none') req.push('negative', 'boundary');
@@ -387,7 +514,7 @@ export function requiredKindsFor(ep) {
   return req;
 }
 
-// 计算覆盖矩阵。kindCoverage: Map<端点键, Set<kind>>（各 run 上报合并）。
+// 計算覆蓋矩陣。kindCoverage: Map<端點鍵, Set<kind>>（各 run 上報合併）。
 // 返回 { total, byKind: { functional: {required, covered}, ... }, gaps: [{key, kind, module, auth, file}] }
 export function coverageMatrix(inventory, kindCoverage) {
   const inv = Array.isArray(inventory?.endpoints) ? inventory.endpoints : [];
@@ -407,17 +534,17 @@ export function coverageMatrix(inventory, kindCoverage) {
   return { total: inv.length, byKind, gaps };
 }
 
-// 读取沙箱脚本写入的页面覆盖清单（browser-e2e 用例经环境变量 TESTROUTE_PAGES_COVERAGE_FILE 上报访问过的页面路由）。
-// 接受字符串数组（"/login"）或对象数组（{path}）。默认按端点口径折叠（数字段 {p} + 小写）；
-// 传入 pageNormalize（detect.js 的 normalizePagePath）时按页面口径归一——页面路径大小写敏感，
-// 盘点（web-pages.json）与豁免匹配都走 normalizePagePath，上报侧必须同一把尺，否则 /HomePage 会变成 /homepage 对不上。
+// 讀取沙箱指令碼寫入的頁面覆蓋清單（browser-e2e 用例經環境變數 TESTROUTE_PAGES_COVERAGE_FILE 上報訪問過的頁面路由）。
+// 接受字串陣列（"/login"）或物件陣列（{path}）。預設按端點口徑摺疊（數字段 {p} + 小寫）；
+// 傳入 pageNormalize（detect.js 的 normalizePagePath）時按頁面口徑歸一——頁面路徑大小寫敏感，
+// 盤點（web-pages.json）與豁免匹配都走 normalizePagePath，上報側必須同一把尺，否則 /HomePage 會變成 /homepage 對不上。
 //
 // 返回 { pages, unclean }：
-// - pages：规范路径（计入覆盖）；
-// - unclean：含 "//" 的路径段（典型成因：BASE 已带斜杠又拼 '/xxx'、或 route 变量自带前导斜杠又补 '/'）。
-//   这类条目是「用例拼接路径有 bug」的直接信号——静默归一会把症状洗掉（真实事故：'//shopping' 被洗成
-//   '/shopping' 记成已覆盖，而截图证明页面从未跳转成功），所以拒收：不计入覆盖，由调用方警告点名。
-// 无法解析返回 null。
+// - pages：規範路徑（計入覆蓋）；
+// - unclean：含 "//" 的路徑段（典型成因：BASE 已帶斜槓又拼 '/xxx'、或 route 變數自帶前導斜槓又補 '/'）。
+//   這類條目是「用例拼接路徑有 bug」的直接訊號——靜默歸一會把症狀洗掉（真實事故：'//shopping' 被洗成
+//   '/shopping' 記成已覆蓋，而截圖證明頁面從未跳轉成功），所以拒收：不計入覆蓋，由呼叫方警告點名。
+// 無法解析返回 null。
 export function readPagesCoverageFile(file, pageNormalize = null) {
   let raw;
   try {

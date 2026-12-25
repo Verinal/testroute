@@ -1,4 +1,4 @@
-// 连通性/健康检查执行器：对 targets（http(s) URL）逐个 GET 探测，一个目标一条用例。
+// 連通性/健康檢查執行器：對 targets（http(s) URL）逐個 GET 探測，一個目標一條用例。
 import { summarizeCases } from '../result.js';
 
 async function probe(url, timeoutMs) {
@@ -17,7 +17,7 @@ async function probe(url, timeoutMs) {
     return {
       ok: false,
       ms: Date.now() - started,
-      message: code === 'AbortError' || e?.name === 'AbortError' ? `超时（>${timeoutMs}ms）` : String(code),
+      message: code === 'AbortError' || e?.name === 'AbortError' ? `超時（>${timeoutMs}ms）` : String(code),
     };
   } finally {
     clearTimeout(timer);
@@ -26,10 +26,10 @@ async function probe(url, timeoutMs) {
 
 export const health = {
   id: 'health',
-  label: '连通性/健康检查',
+  label: '連通性/健康檢查',
   artifactName: null,
 
-  // 内置执行器：不依赖外部命令，Node 原生 fetch 直接探测
+  // 內建執行器：不依賴外部命令，Node 原生 fetch 直接探測
   async run({ targets, timeoutMs = 30000 }) {
     const list = (targets || []).map((t) => String(t).trim()).filter(Boolean);
     if (list.length === 0) {
@@ -40,7 +40,7 @@ export const health = {
           file: '',
           status: 'failed',
           durationMs: null,
-          message: 'executor="health" 需要在阶段里配置 targets（http(s) URL 数组）',
+          message: 'executor="health" 需要在階段裡配置 targets（http(s) URL 陣列）',
         },
       ];
       return {
@@ -90,7 +90,7 @@ export const health = {
       summary: { total: 0, passed: 0, failed: 0, skipped: 0, durationMs: 0 },
       parseStatus: 'exit-code-only',
       artifacts: [],
-      warnings: ['health 执行器应通过 run() 返回结果，此分支不应被触发'],
+      warnings: ['health 執行器應通過 run() 返回結果，此分支不應被觸發'],
     };
   },
 };

@@ -1,4 +1,4 @@
-// jest / vitest JSON 报告解析（两者 JSON reporter 格式基本一致）
+// jest / vitest JSON 報告解析（兩者 JSON reporter 格式基本一致）
 import path from 'node:path';
 import { truncate } from '../validate.js';
 

@@ -1,6 +1,6 @@
 import { truncate } from './validate.js';
 
-// 统一用例状态：passed | failed | skipped
+// 統一用例狀態：passed | failed | skipped
 export const CASE_STATUSES = ['passed', 'failed', 'skipped'];
 
 export function summarizeCases(cases) {
@@ -21,7 +21,7 @@ export function statusFromRun({ exitCode, summary }) {
   return 'passed';
 }
 
-// 收集失败用例（供 LLM 做 triage，不回传全量日志）
+// 收集失敗用例（供 LLM 做 triage，不回傳全量日誌）
 export function collectFailures(result, limit = 20) {
   const failures = [];
   for (const suite of result.suites || []) {
@@ -40,15 +40,15 @@ export function collectFailures(result, limit = 20) {
   return failures;
 }
 
-// 失败指纹：全部失败用例的稳定签名（suite+用例 id+报错前缀哈希）。
-// 用于识别"同一批失败的复跑"——指纹一致时 triage 归因可自动继承（carriedFrom 留痕），
-// 指纹不同（修复生效/新失败）则照常要求重新归因。无失败用例（如崩溃 0 用例）返回 null。
+// 失敗指紋：全部失敗用例的穩定簽名（suite+用例 id+報錯字首雜湊）。
+// 用於識別"同一批失敗的復跑"——指紋一致時 triage 歸因可自動繼承（carriedFrom 留痕），
+// 指紋不同（修復生效/新失敗）則照常要求重新歸因。無失敗用例（如崩潰 0 用例）返回 null。
 export function failureFingerprint(result) {
   const parts = [];
   for (const suite of result?.suites || []) {
     for (const c of suite.cases || []) {
       if (c.status === 'failed') {
-        // 消息按空白归一后再取前缀：同样的失败在不同格式化输出下指纹保持一致
+        // 訊息按空白歸一後再取字首：同樣的失敗在不同格式化輸出下指紋保持一致
         parts.push(`${suite.name || ''}|${c.id || c.name || ''}|${String(c.message || '').replace(/\s+/g, ' ').slice(0, 120)}`);
       }
     }
@@ -61,8 +61,8 @@ export function failureFingerprint(result) {
   return `fp${(h >>> 0).toString(16)}-${parts.length}`;
 }
 
-// flaky 识别：首次失败 → 复跑。把第一次的失败用例与第二次结果对账：
-// 复跑通过的用例标 flaky（不稳定，不按真实失败处理），仍失败的如实保留。返回 flaky 用例 id 列表。
+// flaky 識別：首次失敗 → 復跑。把第一次的失敗用例與第二次結果對賬：
+// 復跑通過的用例標 flaky（不穩定，不按真實失敗處理），仍失敗的如實保留。返回 flaky 用例 id 列表。
 export function mergeFlakyRetry(first, second) {
   const failedIds = new Set();
   for (const suite of first.suites || []) {
@@ -75,7 +75,7 @@ export function mergeFlakyRetry(first, second) {
     for (const c of suite.cases || []) {
       if (c.status === 'passed' && failedIds.delete(c.id)) {
         c.flaky = true;
-        c.message = `flaky：首次执行失败，复跑通过（不稳定用例）${c.message ? `\n${c.message}` : ''}`;
+        c.message = `flaky：首次執行失敗，復跑通過（不穩定用例）${c.message ? `\n${c.message}` : ''}`;
         flakyCases.push(c.id);
       }
     }
@@ -83,14 +83,14 @@ export function mergeFlakyRetry(first, second) {
   const notes = [];
   if (flakyCases.length) {
     notes.push(
-      `flaky 识别：${flakyCases.length} 个用例首次失败、复跑通过（不稳定用例，先修用例稳定性再依赖）: ${flakyCases.slice(0, 10).join(', ')}`
+      `flaky 識別：${flakyCases.length} 個用例首次失敗、復跑通過（不穩定用例，先修用例穩定性再依賴）: ${flakyCases.slice(0, 10).join(', ')}`
     );
   } else if (failedIds.size) {
-    notes.push(`复跑仍有 ${failedIds.size} 个用例失败（非 flaky，按真实失败处理）`);
+    notes.push(`復跑仍有 ${failedIds.size} 個用例失敗（非 flaky，按真實失敗處理）`);
   } else if (first.exitCode !== 0 && second.exitCode === 0) {
-    notes.push(`flaky 识别：首次执行失败（exit=${first.exitCode}），复跑通过——疑似环境不稳定`);
+    notes.push(`flaky 識別：首次執行失敗（exit=${first.exitCode}），復跑通過——疑似環境不穩定`);
   } else if (first.exitCode !== 0) {
-    notes.push(`复跑仍失败（exit=${second.exitCode}），按真实失败处理`);
+    notes.push(`復跑仍失敗（exit=${second.exitCode}），按真實失敗處理`);
   }
   second.retryOf = first.runId || null;
   second.warnings = [...(second.warnings || []), ...notes];
